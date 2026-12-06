@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_2" data-name="Layer 2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 553.55 54.36">
+  <g id="Layer_4" data-name="Layer 4">
+    <g>
+      <polygon points="48.55 0 48.55 22.89 40.75 22.89 17.61 46.03 0 46.03 0 22.89 9.31 22.89 31.95 0 48.55 0"/>
+      <polygon points="89.1 0 89.1 22.89 81.3 22.89 58.16 46.03 40.55 46.03 40.55 22.89 49.85 22.89 72.49 0 89.1 0"/>
+      <rect x="81.1" y="22.89" width="17.86" height="23.14"/>
+    </g>
+    <text transform="translate(116.88 45.89)" style="font-family: DegularVar-Light, &apos;Degular Variable&apos;; font-size: 38px; font-variation-settings: &apos;opsz&apos; 14, &apos;wght&apos; 300, &apos;ital&apos; 0; font-weight: 300;"><tspan x="0" y="0" style="letter-spacing: -.01em;">MADE WITH R</tspan><tspan x="209.87" y="0" style="letter-spacing: -.02em;">E</tspan><tspan x="228.98" y="0" style="letter-spacing: -.02em;">A</tspan><tspan x="249.92" y="0" style="letter-spacing: -.02em;">S</tspan><tspan x="269.91" y="0" style="letter-spacing: -.01em;">ON.</tspan></text>
+  </g>
+</svg>
