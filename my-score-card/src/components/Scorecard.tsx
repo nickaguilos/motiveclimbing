@@ -98,7 +98,7 @@ export function Scorecard() {
 			<div className="row g-4 g-xl-5 p-4 align-items-start">
 				<header className="">
 					<h1 className="">My scorecard</h1>
-					<img src="" class="rounded-circle" alt="User avatar" width="100" height="100" />
+					<img src="" className="rounded-circle" alt="User avatar" width="100" height="100" />
 				</header>
 				<div className="problem-grid-card card py-3 border-0 shadow">
 					<div className="d-flex align-items-center justify-content-between gap-2 mb-3">
