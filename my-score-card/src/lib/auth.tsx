@@ -174,7 +174,7 @@ function RemoteAuthProvider({ children }: { children: ReactNode }) {
 		})
 		const { data: subscription } = supabase.auth.onAuthStateChange((event) => {
 			if (event === 'SIGNED_OUT') {
-				saveRemoteAccount(null)
+				if (navigator.onLine) saveRemoteAccount(null)
 				setParticipant(null)
 				setProfile(null)
 				setPhotoUrl(null)
