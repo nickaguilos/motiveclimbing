@@ -828,7 +828,7 @@ export function Organizer() {
 							</div>
 							<p className="small text-muted">
 								Set optional points for each problem. {mode === 'supabase'
-									? 'These values are shared through Supabase but do not affect totals or rankings yet.'
+									? 'These values are shared through Supabase. Saving requires internet. They do not affect totals or rankings yet.'
 									: 'These values are saved only in this browser demo and do not affect totals or rankings yet.'}
 							</p>
 							{mode === 'supabase' && (
