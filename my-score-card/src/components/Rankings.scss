@@ -1,0 +1,35 @@
+.rankings-page {
+	max-width: 56rem;
+}
+
+.rankings-empty {
+	padding: 2.5rem 1rem;
+	margin-bottom: 1.5rem;
+	border-radius: 1rem;
+	background: #f7f8ff;
+}
+
+.rankings-empty > i {
+	color: #002cff;
+	font-size: 2.5rem;
+}
+
+.rankings-empty p {
+	max-width: 28rem;
+	margin-inline: auto;
+}
+
+.ranking-row {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	min-height: 4rem;
+	padding: .8rem 0;
+	border-top: 1px solid #dedee4;
+}
+
+.ranking-number {
+	color: #666666;
+	font-size: .85rem;
+	font-weight: 700;
+}

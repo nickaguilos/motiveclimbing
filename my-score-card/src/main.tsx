@@ -7,6 +7,7 @@ import { Scorecard } from './components/Scorecard'
 import { Organizer, organizerSections } from './components/Organizer'
 import { Login } from './components/Login'
 import { Onboarding } from './components/Onboarding'
+import { Rankings } from './components/Rankings'
 import motiveLogo from '../../assets/logos/m-icon-blue.svg'
 import './styles.scss'
 
@@ -75,7 +76,7 @@ function AppShell() {
 				<Route path="/onboarding" element={<Onboarding />} />
 				<Route path="/scorecard" element={<Navigate to="/scorecard/qualification" replace />} />
 				<Route path="/scorecard/:round" element={<RequireCompetitor><Scorecard /></RequireCompetitor>} />
-				<Route path="/rankings" element={<RequireCompetitor><EmptyPage name="Rankings" /></RequireCompetitor>} />
+				<Route path="/rankings" element={<RequireCompetitor><Rankings /></RequireCompetitor>} />
 				<Route path="/profile" element={<RequireCompetitor><EmptyPage name="Profile" /></RequireCompetitor>} />
 				<Route path="/organizer" element={<Navigate to="/organizer/overview" replace />} />
 				<Route path="/organizer/:section" element={<OrganizerRoute />} />

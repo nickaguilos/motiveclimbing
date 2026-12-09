@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { defaultAvatarUrl, getOrCreateAvatar, randomizeAvatar } from './avatar'
 import type { Participant } from './model'
 import { photoToDataUrl, prepareProfilePhoto } from './photo'
-import { createSupabaseClient } from './supabase'
+import { supabase } from './supabase'
 import { useStore } from './store'
 
 const SESSION_KEY = 'my-score-card-demo-session-v1'
@@ -10,7 +10,6 @@ const PROFILES_KEY = 'my-score-card-demo-profiles-v1'
 const PHOTOS_KEY = 'my-score-card-demo-photos-v1'
 const PHOTO_BUCKET = 'competitor-photos'
 const SAMPLE_PINS: Record<string, string> = { '024': '4827' }
-const supabase = createSupabaseClient()
 
 interface Profile { nickname: string; onboarded: boolean }
 interface AuthValue {

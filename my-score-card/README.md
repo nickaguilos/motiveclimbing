@@ -35,6 +35,7 @@ The repository includes `.github/workflows/pages.yml`, which tests and builds `m
 - Demo competitor login, optional nickname setup, result submission, optional attempt count, and pending review.
 - Organizer check-in, walk-in entry, verification, rejection, correction with a local audit trail, and round open/close controls.
 - Organizer problem setup can save optional point values for each problem in the browser-local demo. These values do not yet affect score totals or rankings.
+- Rankings shows only category mates. The live list is scoped by a Supabase function to the signed-in competitor's category; placings await shared verified scores.
 - CSV export of recorded entries including status. The file is a demo record, not official standings.
 
 The scorecard displays verified result counts, but **does not calculate points, ranks, tie-breaks, or finalists**. Zone rules for the other rounds, attempt rules, finalist cutoffs, category assignments, and who may submit for kids need confirmation before any official scoring logic is added. Older browser-local qualification zone entries are retained for review and must be corrected or rejected; they are excluded from verified counts.

@@ -7,3 +7,5 @@ export function createSupabaseClient(): SupabaseClient | null {
   const publicKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY
   return url && publicKey ? createClient(url, publicKey) : null
 }
+
+export const supabase = createSupabaseClient()
