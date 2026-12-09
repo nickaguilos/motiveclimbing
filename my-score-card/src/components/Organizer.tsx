@@ -1,72 +1,1066 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { downloadCsv } from '../lib/csv'
-import { countResults, isResultAllowed, problemLabel, resultOptionsForRound, type Result, type Score } from '../lib/model'
+import {
+	countResults,
+	isResultAllowed,
+	problemLabel,
+	resultOptionsForRound,
+	type Result,
+	type RoundId,
+	type Score,
+} from '../lib/model'
 import { useStore } from '../lib/store'
+import { EntryQr } from './EntryQr'
 
-type Tab = 'overview' | 'check-in' | 'verify' | 'results' | 'rounds'
-const tabs: { id: Tab; label: string; icon: string }[] = [
-  { id: 'overview', label: 'Overview', icon: 'speedometer2' },
-  { id: 'check-in', label: 'Check-in', icon: 'person-check' },
-  { id: 'verify', label: 'Verify', icon: 'check2-circle' },
-  { id: 'results', label: 'Results', icon: 'table' },
-  { id: 'rounds', label: 'Rounds', icon: 'toggles' },
-]
+export const organizerSections = [
+	{ id: 'overview', label: 'Overview', icon: 'speedometer2' },
+	{ id: 'check-in', label: 'Check-in', icon: 'person-check' },
+	{ id: 'entry', label: 'Entry QR', icon: 'qr-code' },
+	{ id: 'verify', label: 'Verify', icon: 'check2-circle' },
+	{ id: 'results', label: 'Results', icon: 'table' },
+	{ id: 'rounds', label: 'Rounds', icon: 'toggles' },
+] as const
+type OrganizerSection = (typeof organizerSections)[number]['id']
 
 export function Organizer() {
-  const { data, verify, reject, correct, checkIn, addParticipant, setRoundOpen, reset } = useStore()
-  const [tab, setTab] = useState<Tab>('overview')
-  const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState('all')
-  const [correction, setCorrection] = useState<Score | null>(null)
-  const [correctResult, setCorrectResult] = useState<Result>('top')
-  const [correctAttempts, setCorrectAttempts] = useState('')
-  const [reason, setReason] = useState('')
-  const [formError, setFormError] = useState('')
-  const [newName, setNewName] = useState('')
-  const [newNumber, setNewNumber] = useState('')
-  const [newCategory, setNewCategory] = useState('')
-  const [newAudience, setNewAudience] = useState<'adult' | 'kids'>('adult')
-  const pending = data.scores.filter((score) => score.status === 'pending')
-  const checkedIn = data.participants.filter((participant) => participant.checkedIn).length
-  const participants = data.participants.filter((item) => `${item.name} ${item.number} ${item.category}`.toLowerCase().includes(search.toLowerCase()))
-  const resultParticipants = data.participants.filter((item) => filter === 'all' || item.audience === filter)
-  const person = (id: string) => data.participants.find((item) => item.id === id)
-  const problem = (id: string) => data.problems.find((item) => item.id === id)
-  const validVerifiedCount = data.scores.filter((score) => { const route = problem(score.problemId); return score.status === 'verified' && route && isResultAllowed(route.roundId, score.result) }).length
+	const navigate = useNavigate()
+	const { section } = useParams<{ section: string }>()
+	const {
+		data,
+		verify,
+		reject,
+		correct,
+		checkIn,
+		addParticipant,
+		setRoundOpen,
+		setProblemPoints,
+		reset,
+	} = useStore()
+	const validSection = organizerSections.some((item) => item.id === section)
+	const tab = section as OrganizerSection
+	const [search, setSearch] = useState('')
+	const [filter, setFilter] = useState('all')
+	const [correction, setCorrection] = useState<Score | null>(null)
+	const [correctResult, setCorrectResult] = useState<Result>('top')
+	const [correctAttempts, setCorrectAttempts] = useState('')
+	const [reason, setReason] = useState('')
+	const [formError, setFormError] = useState('')
+	const [newName, setNewName] = useState('')
+	const [newNumber, setNewNumber] = useState('')
+	const [newCategory, setNewCategory] = useState('')
+	const [newAudience, setNewAudience] = useState<'adult' | 'kids'>('adult')
+	const [pointsRoundId, setPointsRoundId] = useState<RoundId>(
+		'adult-qualification',
+	)
+	const [pointDraft, setPointDraft] = useState<Record<string, string>>(() =>
+		Object.fromEntries(
+			data.problems.map((problem) => [
+				problem.id,
+				problem.points?.toString() ?? '',
+			]),
+		),
+	)
+	const [pointsError, setPointsError] = useState('')
+	const [pointsMessage, setPointsMessage] = useState('')
+	const selectedPointsRound = data.rounds.find(
+		(round) => round.id === pointsRoundId,
+	)
+	const pointProblems = data.problems.filter(
+		(problem) => problem.roundId === pointsRoundId,
+	)
+	const pointWalls = [
+		...new Set(pointProblems.map((problem) => problem.wall)),
+	]
 
-  const openCorrection = (score: Score) => { setCorrection(score); setCorrectResult(isResultAllowed(problem(score.problemId)?.roundId ?? 'adult-qualification', score.result) ? score.result : 'top'); setCorrectAttempts(score.attempts?.toString() ?? ''); setReason(''); setFormError('') }
-  const saveCorrection = (event: FormEvent) => {
-    event.preventDefault()
-    if (!correction) return
-    const parsed = correctAttempts.trim() === '' ? null : Number(correctAttempts)
-    if (!reason.trim()) { setFormError('Add a reason for the audit history.'); return }
-    if (parsed !== null && (!Number.isInteger(parsed) || parsed < 1)) { setFormError('Attempts must be a positive whole number, or blank.'); return }
-    correct(correction.id, correctResult, parsed, reason)
-    setCorrection(null)
-  }
-  const addWalkIn = (event: FormEvent) => {
-    event.preventDefault()
-    if (!addParticipant(newName, newNumber, newCategory, newAudience)) { setFormError('Enter all fields and use a unique competitor number.'); return }
-    setNewName(''); setNewNumber(''); setNewCategory(''); setFormError('')
-  }
+	useEffect(() => {
+		setPointDraft(
+			Object.fromEntries(
+				data.problems.map((problem) => [
+					problem.id,
+					problem.points?.toString() ?? '',
+				]),
+			),
+		)
+	}, [data.problems])
+	const pending = data.scores.filter((score) => score.status === 'pending')
+	const checkedIn = data.participants.filter(
+		(participant) => participant.checkedIn,
+	).length
+	const participants = data.participants.filter((item) =>
+		`${item.name} ${item.number} ${item.category}`
+			.toLowerCase()
+			.includes(search.toLowerCase()),
+	)
+	const resultParticipants = data.participants.filter(
+		(item) => filter === 'all' || item.audience === filter,
+	)
+	const person = (id: string) =>
+		data.participants.find((item) => item.id === id)
+	const problem = (id: string) => data.problems.find((item) => item.id === id)
+	const validVerifiedCount = data.scores.filter((score) => {
+		const route = problem(score.problemId)
+		return (
+			score.status === 'verified' &&
+			route &&
+			isResultAllowed(route.roundId, score.result)
+		)
+	}).length
 
-  return <main className="container py-4 py-lg-5 flex-grow-1">
-    <div className="d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-3 mb-4"><div><p className="eyebrow mb-2">EVENT MANAGEMENT / LOCAL DEMO</p><h1 className="display-title mb-1">Organizer desk<span className="accent-period">.</span></h1><p className="intro mb-0">Slopers &amp; Sleighbells · December 12, 2026</p></div><button className="btn btn-outline-dark align-self-start align-self-md-end" onClick={() => downloadCsv(data)}><i className="bi bi-download me-2" />Export CSV</button></div>
-    <div className="organizer-note mb-4"><i className="bi bi-exclamation-circle me-2" /><span>Anyone with this browser can use these demo controls. No authentication, shared backend, official ranking, or cross-device sync is active.</span></div>
-    <div className="organizer-tabs mb-4" role="tablist" aria-label="Organizer sections">{tabs.map((item) => <button role="tab" aria-selected={tab === item.id} key={item.id} className={`organizer-tab ${tab === item.id ? 'active' : ''}`} onClick={() => { setTab(item.id); setFormError('') }}><i className={`bi bi-${item.icon}`} /><span>{item.label}</span>{item.id === 'verify' && pending.length > 0 && <span className="tab-count">{pending.length}</span>}</button>)}</div>
+	const openCorrection = (score: Score) => {
+		setCorrection(score)
+		setCorrectResult(
+			isResultAllowed(
+				problem(score.problemId)?.roundId ?? 'adult-qualification',
+				score.result,
+			)
+				? score.result
+				: 'top',
+		)
+		setCorrectAttempts(score.attempts?.toString() ?? '')
+		setReason('')
+		setFormError('')
+	}
+	const saveCorrection = (event: FormEvent) => {
+		event.preventDefault()
+		if (!correction) return
+		const parsed =
+			correctAttempts.trim() === '' ? null : Number(correctAttempts)
+		if (!reason.trim()) {
+			setFormError('Add a reason for the audit history.')
+			return
+		}
+		if (parsed !== null && (!Number.isInteger(parsed) || parsed < 1)) {
+			setFormError('Attempts must be a positive whole number, or blank.')
+			return
+		}
+		correct(correction.id, correctResult, parsed, reason)
+		setCorrection(null)
+	}
+	const addWalkIn = (event: FormEvent) => {
+		event.preventDefault()
+		if (!addParticipant(newName, newNumber, newCategory, newAudience)) {
+			setFormError('Enter all fields and use a unique competitor number.')
+			return
+		}
+		setNewName('')
+		setNewNumber('')
+		setNewCategory('')
+		setFormError('')
+	}
+	const openSection = (next: OrganizerSection) => {
+		setFormError('')
+		navigate(`/organizer/${next}`)
+	}
+	const savePoints = (event: FormEvent) => {
+		event.preventDefault()
+		setPointsError('')
+		setPointsMessage('')
+		const values: Record<string, number | null> = {}
+		for (const problem of pointProblems) {
+			const raw = pointDraft[problem.id]?.trim() ?? ''
+			const value = raw === '' ? null : Number(raw)
+			if (value !== null && (!Number.isFinite(value) || value < 0)) {
+				setPointsError(
+					`Enter a valid nonnegative number for ${problemLabel(problem)}.`,
+				)
+				return
+			}
+			values[problem.id] = value
+		}
+		if (!setProblemPoints(pointsRoundId, values)) {
+			setPointsError('Could not save these points. Please try again.')
+			return
+		}
+		setPointsMessage(
+			`${selectedPointsRound?.name ?? 'Round'} points saved on this device.`,
+		)
+	}
 
-    {tab === 'overview' && <><div className="row g-3 mb-4"><div className="col-6 col-lg-3"><Metric label="Registered" value={data.participants.length} icon="people" /></div><div className="col-6 col-lg-3"><Metric label="Checked in" value={checkedIn} icon="person-check" /></div><div className="col-6 col-lg-3"><Metric label="Pending review" value={pending.length} icon="hourglass-split" /></div><div className="col-6 col-lg-3"><Metric label="Verified entries" value={validVerifiedCount} icon="patch-check" /></div></div><div className="row g-4"><div className="col-lg-7"><section className="content-card h-100"><div className="section-heading"><h2>Round status</h2><button className="btn btn-link btn-sm" onClick={() => setTab('rounds')}>Manage rounds <i className="bi bi-arrow-right" /></button></div>{data.rounds.map((round) => <div className="list-row" key={round.id}><div><strong>{round.name}</strong><div className="small text-muted">{data.problems.filter((item) => item.roundId === round.id).length} problems · {round.audience === 'kids' ? 'Kids' : 'Adults'}</div></div><span className={`badge ${round.open ? 'text-bg-success' : 'text-bg-secondary'}`}>{round.open ? 'Open' : 'Closed'}</span></div>)}</section></div><div className="col-lg-5"><section className="content-card h-100"><div className="section-heading"><h2>Needs attention</h2></div><p className="mb-3">{pending.length ? `${pending.length} score ${pending.length === 1 ? 'submission is' : 'submissions are'} waiting for verification.` : 'All submitted scores have been reviewed.'}</p><button className="btn btn-primary" onClick={() => setTab('verify')}>Review submissions <i className="bi bi-arrow-right ms-1" /></button><hr /><p className="small text-muted mb-0">This dashboard shows counts and workflow state. Official standings require confirmed scoring and tie-break rules.</p></section></div></div></>}
+	if (!validSection) return <Navigate to="/organizer/overview" replace />
 
-    {tab === 'check-in' && <div className="row g-4"><div className="col-lg-8"><section className="content-card"><div className="section-heading"><h2>Participants</h2><span className="small text-muted">{checkedIn} / {data.participants.length} checked in</span></div><input className="form-control mb-3" type="search" placeholder="Search name, number, or category" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search participants" /><div className="participant-list">{participants.map((item) => <div key={item.id} className="list-row"><div><strong>#{item.number} · {item.name}</strong><div className="small text-muted">{item.category}</div></div><button className={`btn btn-sm ${item.checkedIn ? 'btn-outline-secondary' : 'btn-primary'}`} onClick={() => checkIn(item.id)}>{item.checkedIn ? 'Undo check-in' : 'Check in'}</button></div>)}{participants.length === 0 && <p className="text-muted my-3">No participants match your search.</p>}</div></section></div><div className="col-lg-4"><section className="content-card"><div className="section-heading"><h2>Add walk-in</h2></div><form onSubmit={addWalkIn}><label className="form-label" htmlFor="walk-name">Name</label><input id="walk-name" className="form-control mb-3" value={newName} onChange={(event) => setNewName(event.target.value)} required /><label className="form-label" htmlFor="walk-number">Competitor number</label><input id="walk-number" className="form-control mb-3" value={newNumber} onChange={(event) => setNewNumber(event.target.value)} required /><label className="form-label" htmlFor="walk-category">Category</label><input id="walk-category" className="form-control mb-3" value={newCategory} onChange={(event) => setNewCategory(event.target.value)} placeholder="e.g. Novice · Women" required /><label className="form-label" htmlFor="walk-audience">Round group</label><select id="walk-audience" className="form-select mb-3" value={newAudience} onChange={(event) => setNewAudience(event.target.value as 'adult' | 'kids')}><option value="adult">Adult</option><option value="kids">Kids</option></select>{formError && <p className="text-danger small" role="alert">{formError}</p>}<button className="btn btn-primary w-100">Add participant</button></form></section></div></div>}
+	return (
+		<main className="container py-4 py-lg-5 flex-grow-1">
+			<div className="d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-3 mb-4">
+				<div>
+					<h1 className="mb-1">Organizer desk</h1>
+					<p className="intro mb-0">
+						Slopers &amp; Sleighbells · December 12, 2026
+					</p>
+				</div>
+				<button
+					className="btn btn-outline-dark align-self-start align-self-md-end"
+					onClick={() => downloadCsv(data)}
+				>
+					<i className="bi bi-download me-2" />
+					Export CSV
+				</button>
+			</div>
+			{tab === 'entry' && <EntryQr />}
 
-    {tab === 'verify' && <section className="content-card"><div className="section-heading"><h2>Pending verification</h2><span className="small text-muted">{pending.length} to review</span></div>{pending.length === 0 ? <div className="empty-state"><i className="bi bi-check2-circle" /><h3>All caught up</h3><p className="mb-0">New competitor submissions will appear here.</p></div> : pending.map((score) => { const climber = person(score.participantId); const route = problem(score.problemId); const needsCorrection = route?.roundId === 'adult-qualification' && score.result === 'zone'; return <div className="verification-row" key={score.id}><div><div className="small text-muted mb-1">#{climber?.number} · {climber?.category}</div><strong>{climber?.name}</strong><div className="small">{route && problemLabel(route)} · {route?.roundId.replaceAll('-', ' ')}</div></div><div className="verification-result"><strong>{score.result === 'no-send' ? 'No send' : score.result === 'top' ? 'Top' : 'Zone'}</strong><span>{needsCorrection ? 'Needs correction · no zones in qualis' : score.attempts ? `${score.attempts} attempt${score.attempts === 1 ? '' : 's'}` : 'Attempts not recorded'}</span></div><div className="d-flex gap-2 flex-wrap"><button className="btn btn-sm btn-success" disabled={needsCorrection} title={needsCorrection ? 'Qualification zones must be corrected or rejected' : undefined} onClick={() => verify(score.id)}>Verify</button><button className="btn btn-sm btn-outline-secondary" onClick={() => openCorrection(score)}>Correct</button><button className="btn btn-sm btn-outline-danger" onClick={() => reject(score.id)}>Reject</button></div></div> })}</section>}
+			{tab === 'overview' && (
+				<>
+					<div className="row g-3 mb-4">
+						<div className="col-6 col-lg-3">
+							<Metric
+								label="Registered"
+								value={data.participants.length}
+								icon="people"
+							/>
+						</div>
+						<div className="col-6 col-lg-3">
+							<Metric
+								label="Checked in"
+								value={checkedIn}
+								icon="person-check"
+							/>
+						</div>
+						<div className="col-6 col-lg-3">
+							<Metric
+								label="Pending review"
+								value={pending.length}
+								icon="hourglass-split"
+							/>
+						</div>
+						<div className="col-6 col-lg-3">
+							<Metric
+								label="Verified entries"
+								value={validVerifiedCount}
+								icon="patch-check"
+							/>
+						</div>
+					</div>
+					<div className="row g-4">
+						<div className="col-lg-7">
+							<section className="content-card h-100">
+								<div className="section-heading">
+									<h2>Round status</h2>
+									<button
+										className="btn btn-link btn-sm"
+										onClick={() => openSection('rounds')}
+									>
+										Manage rounds{' '}
+										<i className="bi bi-arrow-right" />
+									</button>
+								</div>
+								{data.rounds.map((round) => (
+									<div className="list-row" key={round.id}>
+										<div>
+											<strong>{round.name}</strong>
+											<div className="small text-muted">
+												{
+													data.problems.filter(
+														(item) =>
+															item.roundId ===
+															round.id,
+													).length
+												}{' '}
+												problems ·{' '}
+												{round.audience === 'kids'
+													? 'Kids'
+													: 'Adults'}
+											</div>
+										</div>
+										<span
+											className={`badge ${round.open ? 'text-bg-success' : 'text-bg-secondary'}`}
+										>
+											{round.open ? 'Open' : 'Closed'}
+										</span>
+									</div>
+								))}
+							</section>
+						</div>
+						<div className="col-lg-5">
+							<section className="content-card h-100">
+								<div className="section-heading">
+									<h2>Needs attention</h2>
+								</div>
+								<p className="mb-3">
+									{pending.length
+										? `${pending.length} score ${pending.length === 1 ? 'submission is' : 'submissions are'} waiting for verification.`
+										: 'All submitted scores have been reviewed.'}
+								</p>
+								<button
+									className="btn btn-primary"
+									onClick={() => openSection('verify')}
+								>
+									Review submissions{' '}
+									<i className="bi bi-arrow-right ms-1" />
+								</button>
+								<hr />
+								<p className="small text-muted mb-0">
+									This dashboard shows counts and workflow
+									state. Official standings require confirmed
+									scoring and tie-break rules.
+								</p>
+							</section>
+						</div>
+					</div>
+				</>
+			)}
 
-    {tab === 'results' && <section className="content-card"><div className="section-heading"><div><h2>Recorded results</h2><p className="small text-muted mb-0">Descriptive counts only. No ranks or finalist cutoffs.</p></div><select className="form-select form-select-sm filter-select" value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Filter results by group"><option value="all">All groups</option><option value="adult">Adults</option><option value="kids">Kids</option></select></div><div className="table-responsive"><table className="table align-middle results-table"><thead><tr><th>Climber</th><th>Round</th><th>Verified tops</th><th>Verified entries</th><th>Pending</th><th>Entries</th></tr></thead><tbody>{resultParticipants.flatMap((participant) => data.rounds.filter((round) => round.audience === participant.audience).map((round) => { const problemIds = data.problems.filter((item) => item.roundId === round.id).map((item) => item.id); const count = countResults(data.scores, participant.id, problemIds, round.id); return <tr key={`${participant.id}-${round.id}`}><td><strong>#{participant.number} · {participant.name}</strong><small className="d-block text-muted">{participant.category}</small></td><td>{round.name}</td><td>{count.tops}</td><td>{count.recorded}</td><td>{count.pending}</td><td><button className="btn btn-link btn-sm p-0" onClick={() => document.getElementById('score-log')?.scrollIntoView({ behavior: 'smooth' })}>View log</button></td></tr> }))}</tbody></table></div><div id="score-log" className="mt-3"><h3 className="h6">Score log</h3><div className="table-responsive"><table className="table table-sm align-middle"><thead><tr><th>Competitor</th><th>Problem</th><th>Result</th><th>Status</th><th>Action</th></tr></thead><tbody>{data.scores.map((score) => <tr key={score.id}><td>#{person(score.participantId)?.number}</td><td>{problem(score.problemId) && problemLabel(problem(score.problemId)!)}</td><td>{score.result === 'zone' && problem(score.problemId)?.roundId === 'adult-qualification' ? 'Zone · needs correction' : score.result}</td><td><span className={`badge ${score.status === 'verified' ? 'text-bg-success' : 'text-bg-warning'}`}>{score.status}</span></td><td><button className="btn btn-link btn-sm p-0" onClick={() => openCorrection(score)}>Correct</button></td></tr>)}</tbody></table></div></div></section>}
+			{tab === 'check-in' && (
+				<div className="row g-4">
+					<div className="col-lg-8">
+						<section className="content-card">
+							<div className="section-heading">
+								<h2>Participants</h2>
+								<span className="small text-muted">
+									{checkedIn} / {data.participants.length}{' '}
+									checked in
+								</span>
+							</div>
+							<input
+								className="form-control mb-3"
+								type="search"
+								placeholder="Search name, number, or category"
+								value={search}
+								onChange={(event) =>
+									setSearch(event.target.value)
+								}
+								aria-label="Search participants"
+							/>
+							<div className="participant-list">
+								{participants.map((item) => (
+									<div key={item.id} className="list-row">
+										<div>
+											<strong>
+												#{item.number} · {item.name}
+											</strong>
+											<div className="small text-muted">
+												{item.category}
+											</div>
+										</div>
+										<button
+											className={`btn btn-sm ${item.checkedIn ? 'btn-outline-secondary' : 'btn-primary'}`}
+											onClick={() => checkIn(item.id)}
+										>
+											{item.checkedIn
+												? 'Undo check-in'
+												: 'Check in'}
+										</button>
+									</div>
+								))}
+								{participants.length === 0 && (
+									<p className="text-muted my-3">
+										No participants match your search.
+									</p>
+								)}
+							</div>
+						</section>
+					</div>
+					<div className="col-lg-4">
+						<section className="content-card">
+							<div className="section-heading">
+								<h2>Add walk-in</h2>
+							</div>
+							<form onSubmit={addWalkIn}>
+								<label
+									className="form-label"
+									htmlFor="walk-name"
+								>
+									Name
+								</label>
+								<input
+									id="walk-name"
+									className="form-control mb-3"
+									value={newName}
+									onChange={(event) =>
+										setNewName(event.target.value)
+									}
+									required
+								/>
+								<label
+									className="form-label"
+									htmlFor="walk-number"
+								>
+									Competitor number
+								</label>
+								<input
+									id="walk-number"
+									className="form-control mb-3"
+									value={newNumber}
+									onChange={(event) =>
+										setNewNumber(event.target.value)
+									}
+									required
+								/>
+								<label
+									className="form-label"
+									htmlFor="walk-category"
+								>
+									Category
+								</label>
+								<input
+									id="walk-category"
+									className="form-control mb-3"
+									value={newCategory}
+									onChange={(event) =>
+										setNewCategory(event.target.value)
+									}
+									placeholder="e.g. Novice · Women"
+									required
+								/>
+								<label
+									className="form-label"
+									htmlFor="walk-audience"
+								>
+									Round group
+								</label>
+								<select
+									id="walk-audience"
+									className="form-select mb-3"
+									value={newAudience}
+									onChange={(event) =>
+										setNewAudience(
+											event.target.value as
+												| 'adult'
+												| 'kids',
+										)
+									}
+								>
+									<option value="adult">Adult</option>
+									<option value="kids">Kids</option>
+								</select>
+								{formError && (
+									<p
+										className="text-danger small"
+										role="alert"
+									>
+										{formError}
+									</p>
+								)}
+								<button className="btn btn-primary w-100">
+									Add participant
+								</button>
+							</form>
+						</section>
+					</div>
+				</div>
+			)}
 
-    {tab === 'rounds' && <div className="row g-4"><div className="col-lg-7"><section className="content-card"><div className="section-heading"><h2>Round controls</h2></div>{data.rounds.map((round) => <div className="list-row" key={round.id}><div><strong>{round.name}</strong><div className="small text-muted">{data.problems.filter((item) => item.roundId === round.id).length} problems · {round.audience === 'kids' ? 'Kids' : 'Adults'}</div></div><button className={`btn btn-sm ${round.open ? 'btn-outline-danger' : 'btn-success'}`} onClick={() => setRoundOpen(round.id, !round.open)}>{round.open ? 'Close submissions' : 'Open submissions'}</button></div>)}<p className="small text-muted mt-3 mb-0">Closing a round blocks new competitor submissions. Organizers can still correct existing entries.</p></section><section className="content-card mt-4"><div className="section-heading"><h2>Problem setup</h2></div>{data.rounds.map((round) => <div key={round.id} className="mb-3"><strong>{round.name}</strong><p className="small text-muted mb-1">{[...new Set(data.problems.filter((item) => item.roundId === round.id).map((item) => item.wall))].map((wall) => `${wall}: ${data.problems.filter((item) => item.roundId === round.id && item.wall === wall).length}`).join(' · ')}</p></div>)}<p className="small text-muted mb-0">The demo uses a fixed problem set. Route editing belongs in the connected backend phase.</p></section></div><div className="col-lg-5"><section className="content-card"><div className="section-heading"><h2>Activity history</h2></div>{data.audit.length ? <div className="audit-list">{data.audit.slice(0, 30).map((entry) => <div className="audit-entry" key={entry.id}><strong>{entry.action}</strong><small>{new Date(entry.at).toLocaleString()}</small><p>{entry.detail}</p></div>)}</div> : <p className="text-muted mb-0">Actions in this demo will appear here.</p>}</section><section className="content-card mt-4"><h2 className="h6">Demo data</h2><p className="small text-muted">Reset this browser to the sample participants and scores.</p><button className="btn btn-outline-danger btn-sm" onClick={() => { if (window.confirm('Reset all local demo changes?')) reset() }}>Reset demo</button></section></div></div>}
+			{tab === 'verify' && (
+				<section className="content-card">
+					<div className="section-heading">
+						<h2>Pending verification</h2>
+						<span className="small text-muted">
+							{pending.length} to review
+						</span>
+					</div>
+					{pending.length === 0 ? (
+						<div className="empty-state">
+							<i className="bi bi-check2-circle" />
+							<h3>All caught up</h3>
+							<p className="mb-0">
+								New competitor submissions will appear here.
+							</p>
+						</div>
+					) : (
+						pending.map((score) => {
+							const climber = person(score.participantId)
+							const route = problem(score.problemId)
+							const needsCorrection =
+								route?.roundId === 'adult-qualification' &&
+								score.result === 'zone'
+							return (
+								<div
+									className="verification-row"
+									key={score.id}
+								>
+									<div>
+										<div className="small text-muted mb-1">
+											#{climber?.number} ·{' '}
+											{climber?.category}
+										</div>
+										<strong>{climber?.name}</strong>
+										<div className="small">
+											{route && problemLabel(route)} ·{' '}
+											{route?.roundId.replaceAll(
+												'-',
+												' ',
+											)}
+										</div>
+									</div>
+									<div className="verification-result">
+										<strong>
+											{score.result === 'no-send'
+												? 'No send'
+												: score.result === 'top'
+													? 'Top'
+													: 'Zone'}
+										</strong>
+										<span>
+											{needsCorrection
+												? 'Needs correction · no zones in qualis'
+												: score.attempts
+													? `${score.attempts} attempt${score.attempts === 1 ? '' : 's'}`
+													: 'Attempts not recorded'}
+										</span>
+									</div>
+									<div className="d-flex gap-2 flex-wrap">
+										<button
+											className="btn btn-sm btn-success"
+											disabled={needsCorrection}
+											title={
+												needsCorrection
+													? 'Qualification zones must be corrected or rejected'
+													: undefined
+											}
+											onClick={() => verify(score.id)}
+										>
+											Verify
+										</button>
+										<button
+											className="btn btn-sm btn-outline-secondary"
+											onClick={() =>
+												openCorrection(score)
+											}
+										>
+											Correct
+										</button>
+										<button
+											className="btn btn-sm btn-outline-danger"
+											onClick={() => reject(score.id)}
+										>
+											Reject
+										</button>
+									</div>
+								</div>
+							)
+						})
+					)}
+				</section>
+			)}
 
-    {correction && <div className="modal-backdrop-custom" role="presentation" onMouseDown={() => setCorrection(null)}><div className="correction-dialog" role="dialog" aria-modal="true" aria-labelledby="correction-heading" onMouseDown={(event) => event.stopPropagation()}><div className="d-flex justify-content-between align-items-start mb-3"><div><p className="eyebrow mb-1">ORGANIZER CORRECTION</p><h2 id="correction-heading" className="h4 mb-0">Edit recorded result</h2></div><button className="btn-close" aria-label="Close" onClick={() => setCorrection(null)} /></div><p className="small text-muted">#{person(correction.participantId)?.number} · {problem(correction.problemId) && problemLabel(problem(correction.problemId)!)}</p><form onSubmit={saveCorrection}><label className="form-label" htmlFor="correct-result">Result</label><select id="correct-result" className="form-select mb-3" value={correctResult} onChange={(event) => setCorrectResult(event.target.value as Result)}>{resultOptionsForRound(problem(correction.problemId)?.roundId ?? 'adult-qualification').map((item) => <option key={item} value={item}>{item === 'no-send' ? 'No send' : item === 'top' ? 'Top' : 'Zone'}</option>)}</select><label className="form-label" htmlFor="correct-attempts">Attempts (optional)</label><input id="correct-attempts" type="number" min="1" step="1" className="form-control mb-3" value={correctAttempts} onChange={(event) => setCorrectAttempts(event.target.value)} /><label className="form-label" htmlFor="correction-reason">Reason for correction</label><textarea id="correction-reason" className="form-control mb-3" rows={2} value={reason} onChange={(event) => setReason(event.target.value)} required />{formError && <p className="text-danger small" role="alert">{formError}</p>}<div className="d-flex justify-content-end gap-2"><button type="button" className="btn btn-outline-secondary" onClick={() => setCorrection(null)}>Cancel</button><button type="submit" className="btn btn-primary">Save correction</button></div></form></div></div>}
-  </main>
+			{tab === 'results' && (
+				<section className="content-card">
+					<div className="section-heading">
+						<div>
+							<h2>Recorded results</h2>
+							<p className="small text-muted mb-0">
+								Descriptive counts only. No ranks or finalist
+								cutoffs.
+							</p>
+						</div>
+						<select
+							className="form-select form-select-sm filter-select"
+							value={filter}
+							onChange={(event) => setFilter(event.target.value)}
+							aria-label="Filter results by group"
+						>
+							<option value="all">All groups</option>
+							<option value="adult">Adults</option>
+							<option value="kids">Kids</option>
+						</select>
+					</div>
+					<div className="table-responsive">
+						<table className="table align-middle results-table">
+							<thead>
+								<tr>
+									<th>Climber</th>
+									<th>Round</th>
+									<th>Verified tops</th>
+									<th>Verified entries</th>
+									<th>Pending</th>
+									<th>Entries</th>
+								</tr>
+							</thead>
+							<tbody>
+								{resultParticipants.flatMap((participant) =>
+									data.rounds
+										.filter(
+											(round) =>
+												round.audience ===
+												participant.audience,
+										)
+										.map((round) => {
+											const problemIds = data.problems
+												.filter(
+													(item) =>
+														item.roundId ===
+														round.id,
+												)
+												.map((item) => item.id)
+											const count = countResults(
+												data.scores,
+												participant.id,
+												problemIds,
+												round.id,
+											)
+											return (
+												<tr
+													key={`${participant.id}-${round.id}`}
+												>
+													<td>
+														<strong>
+															#
+															{participant.number}{' '}
+															· {participant.name}
+														</strong>
+														<small className="d-block text-muted">
+															{
+																participant.category
+															}
+														</small>
+													</td>
+													<td>{round.name}</td>
+													<td>{count.tops}</td>
+													<td>{count.recorded}</td>
+													<td>{count.pending}</td>
+													<td>
+														<button
+															className="btn btn-link btn-sm p-0"
+															onClick={() =>
+																document
+																	.getElementById(
+																		'score-log',
+																	)
+																	?.scrollIntoView(
+																		{
+																			behavior:
+																				'smooth',
+																		},
+																	)
+															}
+														>
+															View log
+														</button>
+													</td>
+												</tr>
+											)
+										}),
+								)}
+							</tbody>
+						</table>
+					</div>
+					<div id="score-log" className="mt-3">
+						<h3 className="h6">Score log</h3>
+						<div className="table-responsive">
+							<table className="table table-sm align-middle">
+								<thead>
+									<tr>
+										<th>Competitor</th>
+										<th>Problem</th>
+										<th>Result</th>
+										<th>Status</th>
+										<th>Action</th>
+									</tr>
+								</thead>
+								<tbody>
+									{data.scores.map((score) => (
+										<tr key={score.id}>
+											<td>
+												#
+												{
+													person(score.participantId)
+														?.number
+												}
+											</td>
+											<td>
+												{problem(score.problemId) &&
+													problemLabel(
+														problem(
+															score.problemId,
+														)!,
+													)}
+											</td>
+											<td>
+												{score.result === 'zone' &&
+												problem(score.problemId)
+													?.roundId ===
+													'adult-qualification'
+													? 'Zone · needs correction'
+													: score.result}
+											</td>
+											<td>
+												<span
+													className={`badge ${score.status === 'verified' ? 'text-bg-success' : 'text-bg-warning'}`}
+												>
+													{score.status}
+												</span>
+											</td>
+											<td>
+												<button
+													className="btn btn-link btn-sm p-0"
+													onClick={() =>
+														openCorrection(score)
+													}
+												>
+													Correct
+												</button>
+											</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</div>
+					</div>
+				</section>
+			)}
+
+			{tab === 'rounds' && (
+				<div className="row g-4">
+					<div className="col-lg-7">
+						<section className="content-card">
+							<div className="section-heading">
+								<h2>Round controls</h2>
+							</div>
+							{data.rounds.map((round) => (
+								<div className="list-row" key={round.id}>
+									<div>
+										<strong>{round.name}</strong>
+										<div className="small text-muted">
+											{
+												data.problems.filter(
+													(item) =>
+														item.roundId ===
+														round.id,
+												).length
+											}{' '}
+											problems ·{' '}
+											{round.audience === 'kids'
+												? 'Kids'
+												: 'Adults'}
+										</div>
+									</div>
+									<button
+										className={`btn btn-sm ${round.open ? 'btn-outline-danger' : 'btn-success'}`}
+										onClick={() =>
+											setRoundOpen(round.id, !round.open)
+										}
+									>
+										{round.open
+											? 'Close submissions'
+											: 'Open submissions'}
+									</button>
+								</div>
+							))}
+							<p className="small text-muted mt-3 mb-0">
+								Closing a round blocks new competitor
+								submissions. Organizers can still correct
+								existing entries.
+							</p>
+						</section>
+						<section className="content-card mt-4">
+							<div className="section-heading">
+								<h2>Problem setup</h2>
+							</div>
+							<p className="small text-muted">
+								Set optional points for each problem. These
+								values are saved only in this browser demo and
+								do not affect totals or rankings yet.
+							</p>
+							<form onSubmit={savePoints}>
+								<label
+									className="form-label"
+									htmlFor="points-round"
+								>
+									Round
+								</label>
+								<select
+									id="points-round"
+									className="form-select mb-4"
+									value={pointsRoundId}
+									onChange={(event) => {
+										setPointsRoundId(
+											event.target.value as RoundId,
+										)
+										setPointsError('')
+										setPointsMessage('')
+									}}
+								>
+									{data.rounds.map((round) => (
+										<option key={round.id} value={round.id}>
+											{round.name}
+										</option>
+									))}
+								</select>
+								{pointWalls.map((wall) => (
+									<fieldset className="mb-4" key={wall}>
+										<legend className="h6 mb-3">
+											{wall === 'Kids' ||
+											wall === 'Finals'
+												? wall
+												: `Wall ${wall}`}
+										</legend>
+										<div className="row g-3">
+											{pointProblems
+												.filter(
+													(problem) =>
+														problem.wall === wall,
+												)
+												.map((problem) => (
+													<div
+														className="col-6 col-md-4"
+														key={problem.id}
+													>
+														<label
+															className="form-label small"
+															htmlFor={`points-${problem.id}`}
+														>
+															Problem{' '}
+															{String(
+																problem.number,
+															).padStart(2, '0')}
+														</label>
+														<input
+															id={`points-${problem.id}`}
+															className="form-control"
+															type="number"
+															min="0"
+															step="any"
+															inputMode="decimal"
+															value={
+																pointDraft[
+																	problem.id
+																] ?? ''
+															}
+															onChange={(
+																event,
+															) => {
+																setPointDraft(
+																	(
+																		current,
+																	) => ({
+																		...current,
+																		[problem.id]:
+																			event
+																				.target
+																				.value,
+																	}),
+																)
+																setPointsError(
+																	'',
+																)
+																setPointsMessage(
+																	'',
+																)
+															}}
+															placeholder="Not set"
+														/>
+													</div>
+												))}
+										</div>
+									</fieldset>
+								))}
+								{pointsError && (
+									<p
+										className="text-danger small"
+										role="alert"
+									>
+										{pointsError}
+									</p>
+								)}
+								{pointsMessage && (
+									<p
+										className="text-success small"
+										role="status"
+									>
+										{pointsMessage}
+									</p>
+								)}
+								<button
+									type="submit"
+									className="btn btn-primary"
+								>
+									Save {selectedPointsRound?.name ?? 'round'}{' '}
+									points
+								</button>
+							</form>
+						</section>
+					</div>
+					<div className="col-lg-5">
+						<section className="content-card">
+							<div className="section-heading">
+								<h2>Activity history</h2>
+							</div>
+							{data.audit.length ? (
+								<div className="audit-list">
+									{data.audit.slice(0, 30).map((entry) => (
+										<div
+											className="audit-entry"
+											key={entry.id}
+										>
+											<strong>{entry.action}</strong>
+											<small>
+												{new Date(
+													entry.at,
+												).toLocaleString()}
+											</small>
+											<p>{entry.detail}</p>
+										</div>
+									))}
+								</div>
+							) : (
+								<p className="text-muted mb-0">
+									Actions in this demo will appear here.
+								</p>
+							)}
+						</section>
+						<section className="content-card mt-4">
+							<h2 className="h6">Demo data</h2>
+							<p className="small text-muted">
+								Reset this browser to the sample participants
+								and scores.
+							</p>
+							<button
+								className="btn btn-outline-danger btn-sm"
+								onClick={() => {
+									if (
+										window.confirm(
+											'Reset all local demo changes?',
+										)
+									)
+										reset()
+								}}
+							>
+								Reset demo
+							</button>
+						</section>
+					</div>
+				</div>
+			)}
+
+			{correction && (
+				<div
+					className="modal-backdrop-custom"
+					role="presentation"
+					onMouseDown={() => setCorrection(null)}
+				>
+					<div
+						className="correction-dialog"
+						role="dialog"
+						aria-modal="true"
+						aria-labelledby="correction-heading"
+						onMouseDown={(event) => event.stopPropagation()}
+					>
+						<div className="d-flex justify-content-between align-items-start mb-3">
+							<div>
+								<p className="eyebrow mb-1">
+									ORGANIZER CORRECTION
+								</p>
+								<h2 id="correction-heading" className="h4 mb-0">
+									Edit recorded result
+								</h2>
+							</div>
+							<button
+								className="btn-close"
+								aria-label="Close"
+								onClick={() => setCorrection(null)}
+							/>
+						</div>
+						<p className="small text-muted">
+							#{person(correction.participantId)?.number} ·{' '}
+							{problem(correction.problemId) &&
+								problemLabel(problem(correction.problemId)!)}
+						</p>
+						<form onSubmit={saveCorrection}>
+							<label
+								className="form-label"
+								htmlFor="correct-result"
+							>
+								Result
+							</label>
+							<select
+								id="correct-result"
+								className="form-select mb-3"
+								value={correctResult}
+								onChange={(event) =>
+									setCorrectResult(
+										event.target.value as Result,
+									)
+								}
+							>
+								{resultOptionsForRound(
+									problem(correction.problemId)?.roundId ??
+										'adult-qualification',
+								).map((item) => (
+									<option key={item} value={item}>
+										{item === 'no-send'
+											? 'No send'
+											: item === 'top'
+												? 'Top'
+												: 'Zone'}
+									</option>
+								))}
+							</select>
+							<label
+								className="form-label"
+								htmlFor="correct-attempts"
+							>
+								Attempts (optional)
+							</label>
+							<input
+								id="correct-attempts"
+								type="number"
+								min="1"
+								step="1"
+								className="form-control mb-3"
+								value={correctAttempts}
+								onChange={(event) =>
+									setCorrectAttempts(event.target.value)
+								}
+							/>
+							<label
+								className="form-label"
+								htmlFor="correction-reason"
+							>
+								Reason for correction
+							</label>
+							<textarea
+								id="correction-reason"
+								className="form-control mb-3"
+								rows={2}
+								value={reason}
+								onChange={(event) =>
+									setReason(event.target.value)
+								}
+								required
+							/>
+							{formError && (
+								<p className="text-danger small" role="alert">
+									{formError}
+								</p>
+							)}
+							<div className="d-flex justify-content-end gap-2">
+								<button
+									type="button"
+									className="btn btn-outline-secondary"
+									onClick={() => setCorrection(null)}
+								>
+									Cancel
+								</button>
+								<button
+									type="submit"
+									className="btn btn-primary"
+								>
+									Save correction
+								</button>
+							</div>
+						</form>
+					</div>
+				</div>
+			)}
+		</main>
+	)
 }
 
-function Metric({ label, value, icon }: { label: string; value: number; icon: string }) { return <div className="metric-card"><div className="d-flex justify-content-between"><span>{label}</span><i className={`bi bi-${icon}`} /></div><strong>{value}</strong></div> }
+function Metric({
+	label,
+	value,
+	icon,
+}: {
+	label: string
+	value: number
+	icon: string
+}) {
+	return (
+		<div className="metric-card">
+			<div className="d-flex justify-content-between">
+				<span>{label}</span>
+				<i className={`bi bi-${icon}`} />
+			</div>
+			<strong>{value}</strong>
+		</div>
+	)
+}

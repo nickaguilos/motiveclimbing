@@ -1,9 +1,9 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
-// Prepared connection only. Screens deliberately use the local demo store until
-// authentication, RLS policies, and synchronized writes are implemented.
+// A configured project enables server-backed login and profile setup.
+// Score submissions still need their own database path.
 export function createSupabaseClient(): SupabaseClient | null {
   const url = import.meta.env.VITE_SUPABASE_URL
-  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-  return url && anonKey ? createClient(url, anonKey) : null
+  const publicKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY
+  return url && publicKey ? createClient(url, publicKey) : null
 }

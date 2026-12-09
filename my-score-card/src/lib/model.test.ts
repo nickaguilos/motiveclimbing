@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { countResults, DEMO_COMPETITOR_ID, initialData, isResultAllowed, resultOptionsForRound } from './model'
+import { countResults, initialData, isResultAllowed, resultOptionsForRound } from './model'
 import { resultsCsv } from './csv'
 
 describe('event setup', () => {
-  it('uses a fixed demo climber and the shorter qualification label', () => {
-    expect(initialData.participants.find((item) => item.id === DEMO_COMPETITOR_ID)?.name).toBe('Juan Dela Cruz')
+  it('includes the sample competitor and qualification round', () => {
+    expect(initialData.participants.find((item) => item.number === '024')?.name).toBe('Juan Dela Cruz')
     expect(initialData.rounds.find((round) => round.id === 'adult-qualification')?.name).toBe('Qualification')
   })
   it('keeps adult, kids, and finals problem sets separate', () => {

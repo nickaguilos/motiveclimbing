@@ -28,6 +28,9 @@ jobs:
         working-directory: my-score-card
       - run: npm run build
         working-directory: my-score-card
+        env:
+          VITE_SUPABASE_URL: https://vmduszhnkvjlrutomcxi.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ehlx1A3Fxq4ixKiw0WQi3g_W10oP0c9
       - uses: actions/upload-pages-artifact@v4
         with:
           path: my-score-card/dist

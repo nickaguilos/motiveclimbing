@@ -1,0 +1,6 @@
+root = true
+
+[*.{ts,tsx,js,jsx,scss,css}]
+indent_style = tab
+indent_size = 4
+tab_width = 4
