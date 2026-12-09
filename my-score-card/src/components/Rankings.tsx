@@ -41,7 +41,6 @@ export function Rankings() {
 	return (
 		<main className="container py-4 py-lg-5 flex-grow-1 rankings-page">
 			<header className="mb-4">
-				<p className="eyebrow mb-2">YOUR CATEGORY</p>
 				<h1 className="display-title mb-2">Rankings</h1>
 				<p className="text-muted mb-0">
 					{participant.category} ·{' '}

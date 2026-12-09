@@ -195,8 +195,9 @@ button, input, select, textarea {
   height: 80vh;
 
   .card {
-      border: 1px solid #dedee4;
-      box-shadow: 0 12px 34px rgba(0, 0, 0, .07);
+      @media screen and (min-width: 800px) {
+      max-width: 600px;
+  }
   }
 }
 
