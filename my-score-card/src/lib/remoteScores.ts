@@ -127,6 +127,13 @@ export function useRemoteScores(competitorId: string | null) {
 			const queued = (await readEntries(competitorId))
 				.filter((entry) => entry.delivery === 'queued')
 				.sort((a, b) => a.clientCreatedAt.localeCompare(b.clientCreatedAt))
+			if (queued.length > 0) {
+				const { data } = await supabase.auth.getSession()
+				if (!data.session) {
+					setError('Sign in again to send the results saved on this phone.')
+					return
+				}
+			}
 			for (const entry of queued) {
 				const { error: submitError } = await supabase.rpc('submit_score', {
 					p_id: entry.id,
