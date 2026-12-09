@@ -10,17 +10,19 @@ import {
 } from '../lib/model'
 import { useStore } from '../lib/store'
 import { useAuth } from '../lib/auth'
+import { useRemoteScores } from '../lib/remoteScores'
 
 const resultText: Record<Result, string> = { top: 'Top', zone: 'Zone', 'no-send': 'No send' }
 
 export function Scorecard() {
 	const { data, submit } = useStore()
 	const { mode, participant, profile, avatarUrl, photoUrl } = useAuth()
+	const remoteScores = useRemoteScores(mode === 'supabase' ? participant?.id ?? null : null)
 	const { round } = useParams<{ round: string }>()
 	const roundId = participant?.audience === 'kids' ? 'kids' : round === 'finals' ? 'finals' : 'adult-qualification'
 	const selectedRound = data.rounds.find((item) => item.id === roundId && item.audience === participant?.audience)
 	const roundProblems = data.problems.filter((problem) => problem.roundId === selectedRound?.id)
-	const scores = mode === 'demo' ? data.scores : []
+	const scores = mode === 'demo' ? data.scores : remoteScores.scores
 	const walls = [...new Set(roundProblems.map((problem) => problem.wall))]
 	const [selectedProblemId, setSelectedProblemId] = useState<string | null>(null)
 	const [modalOpen, setModalOpen] = useState(false)
@@ -67,12 +69,25 @@ export function Scorecard() {
 		}
 	}, [modalOpen])
 
-	const onSubmit = (event: FormEvent) => {
+	const onSubmit = async (event: FormEvent) => {
 		event.preventDefault()
-		if (!participant || !selectedProblem || mode === 'supabase') return
+		if (!participant || !selectedProblem) return
 		const parsed = attempts.trim() === '' ? null : Number(attempts)
 		if (parsed !== null && (!Number.isInteger(parsed) || parsed < 1)) {
 			setMessage('Attempts must be a positive whole number, or left blank.')
+			return
+		}
+		if (mode === 'supabase') {
+			try {
+				await remoteScores.submit({
+					problemId: selectedProblem.id,
+					result,
+					attempts: parsed,
+				})
+				setMessage('Saved on this phone. It will send when connected.')
+			} catch {
+				setMessage('Could not save this result on your phone. Please try again.')
+			}
 			return
 		}
 		const saved = submit({
@@ -129,11 +144,20 @@ export function Scorecard() {
 							</strong>
 						</div>
 						<div className="stat-card">
-							<span>Awaiting review</span>
+							<span>{mode === 'supabase' ? 'Pending or unsent' : 'Awaiting review'}</span>
 							<strong>{counts?.pending ?? 0}</strong>
 						</div>
 					</div>
 				<div className="problem-grid-card card py-3 border-0 shadow">
+					{mode === 'supabase' && (remoteScores.queuedCount > 0 || remoteScores.error) && (
+						<div className="alert alert-warning mx-3" role="status">
+							<div className="d-flex align-items-center justify-content-between gap-3">
+								<span>{remoteScores.queuedCount} result{remoteScores.queuedCount === 1 ? '' : 's'} saved on this phone, waiting to send.</span>
+								<button type="button" className="btn btn-outline-dark btn-sm" onClick={() => void remoteScores.retry()}>Retry</button>
+							</div>
+							{remoteScores.error && <p className="small mb-0 mt-2">{remoteScores.error}</p>}
+						</div>
+					)}
 					{walls.map((wall) => (
 						<section className="wall-section" aria-label={walls.length > 1 ? `Wall ${wall}` : 'Problems'} key={wall}>
 							{walls.length > 1 && <h2 className="wall-heading">Wall {wall}</h2>}
@@ -158,7 +182,7 @@ export function Scorecard() {
 												{invalidZone
 													? 'Needs correction'
 													: current
-														? `${resultText[current.result]} · ${current.status}`
+														? `${resultText[current.result]} · ${mode === 'supabase' && remoteScores.queuedProblemIds.has(problem.id) ? 'saved on phone' : current.status}`
 														: 'Unrecorded'}
 											</span>
 										</button>
@@ -184,7 +208,7 @@ export function Scorecard() {
 								</p>
 							</div>
 						</div>
-							{mode === 'supabase' && <div className="alert alert-info small">Score recording will be available when shared scoring is connected.</div>}
+							{mode === 'supabase' && <div className="alert alert-info small">Results are saved on this phone first and sent to the organizer when connected. Sent results wait for verification.</div>}
 							{/* <div className="mb-4">
 							<div className="small text-muted">
 								Demo climber · #{participant.number}
@@ -244,7 +268,6 @@ export function Scorecard() {
 						<form onSubmit={onSubmit}>
 							<fieldset
 								disabled={
-									mode === 'supabase' ||
 									!participant.checkedIn ||
 									!selectedRound.open ||
 									!selectedProblem

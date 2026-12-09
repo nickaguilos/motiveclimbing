@@ -8,10 +8,26 @@ import { useStore } from './store'
 const SESSION_KEY = 'my-score-card-demo-session-v1'
 const PROFILES_KEY = 'my-score-card-demo-profiles-v1'
 const PHOTOS_KEY = 'my-score-card-demo-photos-v1'
+const REMOTE_ACCOUNT_KEY = 'my-score-card-remote-account-v1'
 const PHOTO_BUCKET = 'competitor-photos'
 const SAMPLE_PINS: Record<string, string> = { '024': '4827' }
 
 interface Profile { nickname: string; onboarded: boolean }
+interface CachedRemoteAccount { userId: string; participant: Participant; profile: Profile }
+
+function readRemoteAccount(): CachedRemoteAccount | null {
+	try {
+		const value = localStorage.getItem(REMOTE_ACCOUNT_KEY)
+		return value ? JSON.parse(value) as CachedRemoteAccount : null
+	} catch { return null }
+}
+
+function saveRemoteAccount(account: CachedRemoteAccount | null) {
+	try {
+		if (account) localStorage.setItem(REMOTE_ACCOUNT_KEY, JSON.stringify(account))
+		else localStorage.removeItem(REMOTE_ACCOUNT_KEY)
+	} catch { /* An online session still works without offline account storage. */ }
+}
 interface AuthValue {
 	mode: 'demo' | 'supabase'
 	ready: boolean
@@ -105,11 +121,19 @@ function RemoteAuthProvider({ children }: { children: ReactNode }) {
 	const [ready, setReady] = useState(false)
 	const [avatarUrl, setAvatarUrl] = useParticipantAvatar(participant?.id ?? null)
 
-	async function loadParticipant(): Promise<Participant | null> {
+	async function loadParticipant(userId: string): Promise<Participant | null> {
 		if (!supabase) return null
 		const { data, error } = await supabase.from('competitors')
 			.select('id, competitor_number, full_name, category, audience, checked_in, nickname, onboarded')
 			.maybeSingle()
+		if (error) {
+			const cached = readRemoteAccount()
+			if (cached?.userId === userId) {
+				setParticipant(cached.participant)
+				setProfile(cached.profile)
+				return cached.participant
+			}
+		}
 		if (error || !data) {
 			setParticipant(null)
 			setProfile(null)
@@ -125,7 +149,9 @@ function RemoteAuthProvider({ children }: { children: ReactNode }) {
 			checkedIn: data.checked_in,
 		}
 		setParticipant(account)
-		setProfile({ nickname: data.nickname, onboarded: data.onboarded })
+		const nextProfile = { nickname: data.nickname, onboarded: data.onboarded }
+		setProfile(nextProfile)
+		saveRemoteAccount({ userId, participant: account, profile: nextProfile })
 		setAvatarUrl(getOrCreateAvatar(account.id))
 		const { data: signedPhoto } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrl(`${account.id}/profile.jpg`, 24 * 60 * 60)
 		setPhotoUrl(signedPhoto?.signedUrl ?? null)
@@ -136,11 +162,19 @@ function RemoteAuthProvider({ children }: { children: ReactNode }) {
 		if (!supabase) return
 		let active = true
 		void supabase.auth.getSession().then(async ({ data }) => {
-			if (data.session && active) await loadParticipant()
+			if (data.session && active) await loadParticipant(data.session.user.id)
+			else if (!navigator.onLine && active) {
+				const cached = readRemoteAccount()
+				if (cached) {
+					setParticipant(cached.participant)
+					setProfile(cached.profile)
+				}
+			}
 			if (active) setReady(true)
 		})
 		const { data: subscription } = supabase.auth.onAuthStateChange((event) => {
 			if (event === 'SIGNED_OUT') {
+				saveRemoteAccount(null)
 				setParticipant(null)
 				setProfile(null)
 				setPhotoUrl(null)
@@ -152,13 +186,16 @@ function RemoteAuthProvider({ children }: { children: ReactNode }) {
 	const login = async (number: string, pin: string) => {
 		if (!supabase) return false
 		const { data: sessionData } = await supabase.auth.getSession()
-		if (!sessionData.session) {
-			const { error } = await supabase.auth.signInAnonymously()
+		let userId = sessionData.session?.user.id
+		if (!userId) {
+			const { data, error } = await supabase.auth.signInAnonymously()
 			if (error) return false
+			userId = data.user?.id
 		}
+		if (!userId) return false
 		const { error } = await supabase.functions.invoke('competitor-login', { body: { number: number.trim(), pin } })
 		if (error) return false
-		const account = await loadParticipant()
+		const account = await loadParticipant(userId)
 		if (!account) return false
 		setAvatarUrl(randomizeAvatar(account.id))
 		return true
@@ -171,6 +208,12 @@ function RemoteAuthProvider({ children }: { children: ReactNode }) {
 			.eq('id', participant.id)
 		if (error) return false
 		setProfile({ nickname: cleanNickname, onboarded: true })
+		const { data: sessionData } = await supabase.auth.getSession()
+		if (sessionData.session) saveRemoteAccount({
+			userId: sessionData.session.user.id,
+			participant,
+			profile: { nickname: cleanNickname, onboarded: true },
+		})
 		return true
 	}
 	const uploadPhoto = async (file: File) => {
@@ -191,6 +234,7 @@ function RemoteAuthProvider({ children }: { children: ReactNode }) {
 		setParticipant(null)
 		setProfile(null)
 		setPhotoUrl(null)
+		saveRemoteAccount(null)
 		await supabase?.auth.signOut()
 	}
 	return <Auth.Provider value={{ mode: 'supabase', ready, participantId: participant?.id ?? null, participant, profile, avatarUrl, photoUrl, uploadPhoto, login, completeOnboarding, logout }}>{children}</Auth.Provider>

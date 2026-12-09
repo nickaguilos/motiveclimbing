@@ -11,6 +11,12 @@ import { Rankings } from './components/Rankings'
 import motiveLogo from '../../assets/logos/m-icon-blue.svg'
 import './styles.scss'
 
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+	window.addEventListener('load', () => {
+		void navigator.serviceWorker.register(new URL('sw.js', document.baseURI), { updateViaCache: 'none' })
+	})
+}
+
 function EmptyPage({ name }: { name: string }) {
   return <main className="container flex-grow-1" aria-label={name} />
 }
