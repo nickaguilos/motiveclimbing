@@ -11,6 +11,8 @@ import {
 	type Score,
 } from '../lib/model'
 import { useStore } from '../lib/store'
+import { useAuth } from '../lib/auth'
+import { supabase } from '../lib/supabase'
 import { EntryQr } from './EntryQr'
 
 export const organizerSections = [
@@ -26,6 +28,7 @@ type OrganizerSection = (typeof organizerSections)[number]['id']
 export function Organizer() {
 	const navigate = useNavigate()
 	const { section } = useParams<{ section: string }>()
+	const { mode } = useAuth()
 	const {
 		data,
 		verify,
@@ -57,12 +60,16 @@ export function Organizer() {
 		Object.fromEntries(
 			data.problems.map((problem) => [
 				problem.id,
-				problem.points?.toString() ?? '',
+				mode === 'demo' ? problem.points?.toString() ?? '' : '',
 			]),
 		),
 	)
 	const [pointsError, setPointsError] = useState('')
 	const [pointsMessage, setPointsMessage] = useState('')
+	const [pointsLoading, setPointsLoading] = useState(mode === 'supabase')
+	const [pointsSaving, setPointsSaving] = useState(false)
+	const [remotePointsReady, setRemotePointsReady] = useState(mode === 'demo')
+	const [remotePointBaseline, setRemotePointBaseline] = useState<Record<string, number | null>>({})
 	const selectedPointsRound = data.rounds.find(
 		(round) => round.id === pointsRoundId,
 	)
@@ -74,6 +81,7 @@ export function Organizer() {
 	]
 
 	useEffect(() => {
+		if (mode !== 'demo') return
 		setPointDraft(
 			Object.fromEntries(
 				data.problems.map((problem) => [
@@ -82,7 +90,47 @@ export function Organizer() {
 				]),
 			),
 		)
-	}, [data.problems])
+	}, [data.problems, mode])
+
+	const loadRemotePoints = async () => {
+		if (!supabase) return
+		setPointsLoading(true)
+		setPointsError('')
+		try {
+			const { data: rows, error } = await supabase.rpc('read_problem_points')
+			if (error) throw error
+			const saved = new Map(
+				((rows ?? []) as { problem_id: string; points: number }[])
+					.map((row) => [row.problem_id, row.points]),
+			)
+			const localPointsAvailable = saved.size === 0 && data.problems.some(
+				(problem) => problem.points !== null,
+			)
+			setRemotePointBaseline(Object.fromEntries(data.problems.map((problem) => [
+				problem.id,
+				saved.get(problem.id) ?? null,
+			])))
+			setPointDraft(Object.fromEntries(data.problems.map((problem) => [
+				problem.id,
+				saved.has(problem.id)
+					? String(saved.get(problem.id))
+					: localPointsAvailable ? problem.points?.toString() ?? '' : '',
+			])))
+			setPointsMessage(localPointsAvailable
+				? 'Found points saved on this device. Select each round and press Save to share them.'
+				: '')
+			setRemotePointsReady(true)
+		} catch {
+			setRemotePointsReady(false)
+			setPointsError('Could not load points from Supabase. Try Refresh.')
+		} finally {
+			setPointsLoading(false)
+		}
+	}
+
+	useEffect(() => {
+		if (mode === 'supabase') void loadRemotePoints()
+	}, [mode])
 	const pending = data.scores.filter((score) => score.status === 'pending')
 	const checkedIn = data.participants.filter(
 		(participant) => participant.checkedIn,
@@ -152,7 +200,7 @@ export function Organizer() {
 		setFormError('')
 		navigate(`/organizer/${next}`)
 	}
-	const savePoints = (event: FormEvent) => {
+	const savePoints = async (event: FormEvent) => {
 		event.preventDefault()
 		setPointsError('')
 		setPointsMessage('')
@@ -167,6 +215,34 @@ export function Organizer() {
 				return
 			}
 			values[problem.id] = value
+		}
+		if (mode === 'supabase') {
+			if (!supabase || !remotePointsReady) {
+				setPointsError('Load points from Supabase before saving.')
+				return
+			}
+			const changes = Object.fromEntries(Object.entries(values).filter(
+				([problemId, value]) => value !== (remotePointBaseline[problemId] ?? null),
+			))
+			if (Object.keys(changes).length === 0) {
+				setPointsMessage('No point changes to save.')
+				return
+			}
+			setPointsSaving(true)
+			try {
+				const { error } = await supabase.rpc('save_problem_points', {
+					p_round_id: pointsRoundId,
+					p_points: changes,
+				})
+				if (error) throw error
+				setRemotePointBaseline((current) => ({ ...current, ...changes }))
+				setPointsMessage(`${selectedPointsRound?.name ?? 'Round'} points saved to Supabase.`)
+			} catch {
+				setPointsError('Could not save points to Supabase. Check your connection and try again.')
+			} finally {
+				setPointsSaving(false)
+			}
+			return
 		}
 		if (!setProblemPoints(pointsRoundId, values)) {
 			setPointsError('Could not save these points. Please try again.')
@@ -196,6 +272,11 @@ export function Organizer() {
 					Export CSV
 				</button>
 			</div>
+			{mode === 'supabase' && (
+				<div className="alert alert-info small" role="note">
+					Problem points use Supabase. Other organizer tools still use browser-local demo data.
+				</div>
+			)}
 			{tab === 'entry' && <EntryQr />}
 
 			{tab === 'overview' && (
@@ -746,10 +827,16 @@ export function Organizer() {
 								<h2>Problem setup</h2>
 							</div>
 							<p className="small text-muted">
-								Set optional points for each problem. These
-								values are saved only in this browser demo and
-								do not affect totals or rankings yet.
+								Set optional points for each problem. {mode === 'supabase'
+									? 'These values are shared through Supabase but do not affect totals or rankings yet.'
+									: 'These values are saved only in this browser demo and do not affect totals or rankings yet.'}
 							</p>
+							{mode === 'supabase' && (
+								<div className="d-flex align-items-center gap-3 mb-3">
+									<button type="button" className="btn btn-outline-dark btn-sm" onClick={() => void loadRemotePoints()} disabled={pointsLoading || pointsSaving}>Refresh points</button>
+									{pointsLoading && <span className="small text-muted" role="status">Loading from Supabase…</span>}
+								</div>
+							)}
 							<form onSubmit={savePoints}>
 								<label
 									className="form-label"
@@ -761,6 +848,7 @@ export function Organizer() {
 									id="points-round"
 									className="form-select mb-4"
 									value={pointsRoundId}
+															disabled={pointsLoading || pointsSaving || !remotePointsReady}
 									onChange={(event) => {
 										setPointsRoundId(
 											event.target.value as RoundId,
@@ -815,6 +903,7 @@ export function Organizer() {
 																	problem.id
 																] ?? ''
 															}
+														disabled={pointsLoading || pointsSaving || !remotePointsReady}
 															onChange={(
 																event,
 															) => {
@@ -862,6 +951,7 @@ export function Organizer() {
 								<button
 									type="submit"
 									className="btn btn-primary"
+									disabled={pointsLoading || pointsSaving || !remotePointsReady}
 								>
 									Save {selectedPointsRound?.name ?? 'round'}{' '}
 									points
