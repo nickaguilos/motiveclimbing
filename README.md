@@ -1,6 +1,6 @@
 # Motive Climbing
 
-This repository contains the [My Score Card prototype](my-score-card/README.md) in `my-score-card/`.
+The root `index.html` is the temporary Motive Climbing nameplate. GitHub Pages also publishes the [My Score Card prototype](my-score-card/README.md) at `/my-score-card/`. Existing root hash links such as `/#/login` redirect to the scorecard.
 
 To run the app:
 
@@ -10,4 +10,4 @@ npm install
 npm run dev
 ```
 
-The app currently uses browser-local demo data. See its README for features, tests, and the planned Supabase integration.
+See the scorecard README for its features, tests, and Supabase integration.

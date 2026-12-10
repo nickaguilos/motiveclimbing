@@ -1,4 +1,4 @@
-name: Deploy scorecard to GitHub Pages
+name: Deploy Motive Climbing to GitHub Pages
 
 on:
   push:
@@ -31,9 +31,15 @@ jobs:
         env:
           VITE_SUPABASE_URL: https://vmduszhnkvjlrutomcxi.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ehlx1A3Fxq4ixKiw0WQi3g_W10oP0c9
+      - name: Assemble site
+        run: |
+          mkdir -p pages-site/my-score-card
+          cp index.html pages-site/index.html
+          cp -R assets pages-site/assets
+          cp -R my-score-card/dist/. pages-site/my-score-card/
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: my-score-card/dist
+          path: pages-site
 
   deploy:
     environment:
