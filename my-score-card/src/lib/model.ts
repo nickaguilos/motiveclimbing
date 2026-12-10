@@ -1,6 +1,6 @@
 export type RoundId = 'adult-qualification' | 'kids' | 'finals'
 export type Result = 'top' | 'zone' | 'no-send'
-export type ScoreStatus = 'pending' | 'verified'
+export type ScoreStatus = 'pending' | 'verified' | 'rejected'
 
 export interface Round {
 	id: RoundId

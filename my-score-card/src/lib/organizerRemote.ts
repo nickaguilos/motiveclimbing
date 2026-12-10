@@ -1,0 +1,110 @@
+import { useCallback, useEffect, useState } from 'react'
+import { initialData, type AppData, type Result, type RoundId, type Score } from './model'
+import { supabase } from './supabase'
+
+type Snapshot = Pick<AppData, 'participants' | 'rounds' | 'scores' | 'audit'>
+
+export function organizerDataFromSnapshot(snapshot: Snapshot) {
+	const scoreLog = [...snapshot.scores].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+	const seen = new Set<string>()
+	const latest = scoreLog.filter((score) => {
+		const key = `${score.participantId}:${score.problemId}`
+		if (seen.has(key)) return false
+		seen.add(key)
+		return true
+	})
+	return { data: { ...initialData, ...snapshot, scores: latest }, scoreLog }
+}
+
+export function useOrganizerRemote(enabled: boolean) {
+	const [data, setData] = useState<AppData>({
+		...initialData,
+		participants: [],
+		scores: [],
+		audit: [],
+	})
+	const [scoreLog, setScoreLog] = useState<Score[]>([])
+	const [loading, setLoading] = useState(enabled)
+	const [busy, setBusy] = useState(false)
+	const [error, setError] = useState('')
+
+	const refresh = useCallback(async () => {
+		if (!enabled || !supabase) return
+		setLoading(true)
+		try {
+			const { data: response, error: loadError } = await supabase.rpc('organizer_snapshot')
+			if (loadError) throw loadError
+			const next = organizerDataFromSnapshot(response as Snapshot)
+			setScoreLog(next.scoreLog)
+			setData(next.data)
+			setError('')
+		} catch {
+			setError('Could not load organizer data from Supabase. Try Refresh.')
+		} finally {
+			setLoading(false)
+		}
+	}, [enabled])
+
+	useEffect(() => {
+		void refresh()
+		const onVisible = () => { if (document.visibilityState === 'visible') void refresh() }
+		document.addEventListener('visibilitychange', onVisible)
+		return () => document.removeEventListener('visibilitychange', onVisible)
+	}, [refresh])
+
+	const run = useCallback(async (name: string, args: Record<string, unknown>) => {
+		if (!supabase) throw new Error('Supabase is not configured.')
+		setBusy(true)
+		setError('')
+		try {
+			const { error: actionError } = await supabase.rpc(name, args)
+			if (actionError) throw actionError
+			await refresh()
+		} catch (cause) {
+			setError(cause instanceof Error ? cause.message : 'Could not save this organizer change.')
+			throw cause
+		} finally {
+			setBusy(false)
+		}
+	}, [refresh])
+
+	const addWalkIn = async (name: string, number: string, category: string, audience: 'adult' | 'kids') => {
+		if (!supabase) throw new Error('Supabase is not configured.')
+		setBusy(true)
+		setError('')
+		try {
+			const { data: response, error: actionError } = await supabase.functions.invoke('organizer-walk-in', {
+				body: { name, number, category, audience },
+			})
+			if (actionError || !response?.pin) throw actionError ?? new Error('Could not create the walk-in account.')
+			await refresh()
+			return response as { number: string; pin: string }
+		} catch (cause) {
+			setError(cause instanceof Error ? cause.message : 'Could not add this competitor.')
+			throw cause
+		} finally {
+			setBusy(false)
+		}
+	}
+
+	return {
+		data,
+		scoreLog,
+		loading,
+		busy,
+		error,
+		refresh,
+		checkIn: (id: string, checkedIn: boolean) => run('organizer_check_in', { p_competitor_id: id, p_checked_in: checkedIn }),
+		setRoundOpen: (id: RoundId, open: boolean) => run('organizer_set_round', { p_round_id: id, p_open: open }),
+		verify: (id: string) => run('organizer_review_score', { p_score_id: id, p_action: 'verify' }),
+		reject: (id: string) => run('organizer_review_score', { p_score_id: id, p_action: 'reject' }),
+		correct: (id: string, result: Result, attempts: number | null, reason: string) => run('organizer_review_score', {
+			p_score_id: id,
+			p_action: 'correct',
+			p_result: result,
+			p_attempts: attempts,
+			p_reason: reason,
+		}),
+		addWalkIn,
+	}
+}

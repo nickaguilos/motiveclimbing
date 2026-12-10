@@ -13,6 +13,7 @@ import {
 import { useStore } from '../lib/store'
 import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
+import { useOrganizerRemote } from '../lib/organizerRemote'
 import { EntryQr } from './EntryQr'
 
 export const organizerSections = [
@@ -30,7 +31,7 @@ export function Organizer() {
 	const { section } = useParams<{ section: string }>()
 	const { mode } = useAuth()
 	const {
-		data,
+		data: demoData,
 		verify,
 		reject,
 		correct,
@@ -40,6 +41,8 @@ export function Organizer() {
 		setProblemPoints,
 		reset,
 	} = useStore()
+	const remote = useOrganizerRemote(mode === 'supabase')
+	const data = mode === 'supabase' ? remote.data : demoData
 	const validSection = organizerSections.some((item) => item.id === section)
 	const tab = section as OrganizerSection
 	const [search, setSearch] = useState('')
@@ -53,6 +56,8 @@ export function Organizer() {
 	const [newNumber, setNewNumber] = useState('')
 	const [newCategory, setNewCategory] = useState('')
 	const [newAudience, setNewAudience] = useState<'adult' | 'kids'>('adult')
+	const [walkInAccount, setWalkInAccount] = useState<{ number: string; pin: string } | null>(null)
+	useEffect(() => { setWalkInAccount(null) }, [section])
 	const [pointsRoundId, setPointsRoundId] = useState<RoundId>(
 		'adult-qualification',
 	)
@@ -103,7 +108,7 @@ export function Organizer() {
 				((rows ?? []) as { problem_id: string; points: number }[])
 					.map((row) => [row.problem_id, row.points]),
 			)
-			const localPointsAvailable = saved.size === 0 && data.problems.some(
+			const localPointsAvailable = saved.size === 0 && demoData.problems.some(
 				(problem) => problem.points !== null,
 			)
 			setRemotePointBaseline(Object.fromEntries(data.problems.map((problem) => [
@@ -114,7 +119,7 @@ export function Organizer() {
 				problem.id,
 				saved.has(problem.id)
 					? String(saved.get(problem.id))
-					: localPointsAvailable ? problem.points?.toString() ?? '' : '',
+					: localPointsAvailable ? demoData.problems.find((item) => item.id === problem.id)?.points?.toString() ?? '' : '',
 			])))
 			setPointsMessage(localPointsAvailable
 				? 'Found points saved on this device. Select each round and press Save to share them.'
@@ -169,7 +174,7 @@ export function Organizer() {
 		setReason('')
 		setFormError('')
 	}
-	const saveCorrection = (event: FormEvent) => {
+	const saveCorrection = async (event: FormEvent) => {
 		event.preventDefault()
 		if (!correction) return
 		const parsed =
@@ -182,12 +187,29 @@ export function Organizer() {
 			setFormError('Attempts must be a positive whole number, or blank.')
 			return
 		}
-		correct(correction.id, correctResult, parsed, reason)
-		setCorrection(null)
+		if (mode === 'supabase') {
+			try {
+				await remote.correct(correction.id, correctResult, parsed, reason)
+				setCorrection(null)
+			} catch {
+				setFormError('Could not save the correction. Check the organizer message and try again.')
+			}
+		} else {
+			correct(correction.id, correctResult, parsed, reason)
+			setCorrection(null)
+		}
 	}
-	const addWalkIn = (event: FormEvent) => {
+	const addWalkIn = async (event: FormEvent) => {
 		event.preventDefault()
-		if (!addParticipant(newName, newNumber, newCategory, newAudience)) {
+		setWalkInAccount(null)
+		if (mode === 'supabase') {
+			try {
+				setWalkInAccount(await remote.addWalkIn(newName, newNumber, newCategory, newAudience))
+			} catch {
+				setFormError('Could not add this competitor. Check the number and try again.')
+				return
+			}
+		} else if (!addParticipant(newName, newNumber, newCategory, newAudience)) {
 			setFormError('Enter all fields and use a unique competitor number.')
 			return
 		}
@@ -198,6 +220,7 @@ export function Organizer() {
 	}
 	const openSection = (next: OrganizerSection) => {
 		setFormError('')
+		setWalkInAccount(null)
 		navigate(`/organizer/${next}`)
 	}
 	const savePoints = async (event: FormEvent) => {
@@ -237,6 +260,7 @@ export function Organizer() {
 				if (error) throw error
 				setRemotePointBaseline((current) => ({ ...current, ...changes }))
 				setPointsMessage(`${selectedPointsRound?.name ?? 'Round'} points saved to Supabase.`)
+				void remote.refresh()
 			} catch {
 				setPointsError('Could not save points to Supabase. Check your connection and try again.')
 			} finally {
@@ -266,17 +290,17 @@ export function Organizer() {
 				</div>
 				<button
 					className="btn btn-outline-dark align-self-start align-self-md-end"
-					onClick={() => downloadCsv(data)}
+					onClick={() => downloadCsv(mode === 'supabase' ? { ...data, scores: remote.scoreLog } : data, mode === 'supabase' ? 'slopers-sleighbells-results.csv' : undefined)}
 				>
 					<i className="bi bi-download me-2" />
 					Export CSV
 				</button>
 			</div>
-			{mode === 'supabase' && (
-				<div className="alert alert-info small" role="note">
-					Problem points use Supabase. Other organizer tools still use browser-local demo data.
-				</div>
-			)}
+			{mode === 'supabase' && <div className="d-flex align-items-center justify-content-between gap-3 mb-3">
+				<span className="small text-muted">{remote.loading ? 'Loading organizer data…' : 'Organizer data is shared through Supabase.'}</span>
+				<button type="button" className="btn btn-outline-dark btn-sm" onClick={() => void remote.refresh()} disabled={remote.loading || remote.busy}>Refresh</button>
+			</div>}
+			{mode === 'supabase' && remote.error && <p className="alert alert-danger" role="alert">{remote.error}</p>}
 			{tab === 'entry' && <EntryQr />}
 
 			{tab === 'overview' && (
@@ -414,7 +438,8 @@ export function Organizer() {
 										</div>
 										<button
 											className={`btn btn-sm ${item.checkedIn ? 'btn-outline-secondary' : 'btn-primary'}`}
-											onClick={() => checkIn(item.id)}
+											onClick={() => mode === 'supabase' ? void remote.checkIn(item.id, !item.checkedIn).catch(() => {}) : checkIn(item.id)}
+											disabled={remote.loading || remote.busy}
 										>
 											{item.checkedIn
 												? 'Undo check-in'
@@ -503,6 +528,7 @@ export function Organizer() {
 									<option value="adult">Adult</option>
 									<option value="kids">Kids</option>
 								</select>
+								{walkInAccount && <p className="alert alert-success small" role="status">Account #{walkInAccount.number} created. Give this PIN to the climber: <strong>{walkInAccount.pin}</strong>. It disappears when you leave this screen.</p>}
 								{formError && (
 									<p
 										className="text-danger small"
@@ -511,7 +537,7 @@ export function Organizer() {
 										{formError}
 									</p>
 								)}
-								<button className="btn btn-primary w-100">
+								<button className="btn btn-primary w-100" disabled={remote.loading || remote.busy}>
 									Add participant
 								</button>
 							</form>
@@ -581,13 +607,13 @@ export function Organizer() {
 									<div className="d-flex gap-2 flex-wrap">
 										<button
 											className="btn btn-sm btn-success"
-											disabled={needsCorrection}
 											title={
 												needsCorrection
 													? 'Qualification zones must be corrected or rejected'
 													: undefined
 											}
-											onClick={() => verify(score.id)}
+											onClick={() => mode === 'supabase' ? void remote.verify(score.id).catch(() => {}) : verify(score.id)}
+											disabled={needsCorrection || remote.loading || remote.busy}
 										>
 											Verify
 										</button>
@@ -601,7 +627,8 @@ export function Organizer() {
 										</button>
 										<button
 											className="btn btn-sm btn-outline-danger"
-											onClick={() => reject(score.id)}
+											onClick={() => mode === 'supabase' ? void remote.reject(score.id).catch(() => {}) : reject(score.id)}
+											disabled={remote.loading || remote.busy}
 										>
 											Reject
 										</button>
@@ -728,7 +755,7 @@ export function Organizer() {
 									</tr>
 								</thead>
 								<tbody>
-									{data.scores.map((score) => (
+									{(mode === 'supabase' ? remote.scoreLog : data.scores).map((score) => (
 										<tr key={score.id}>
 											<td>
 												#
@@ -806,9 +833,10 @@ export function Organizer() {
 									</div>
 									<button
 										className={`btn btn-sm ${round.open ? 'btn-outline-danger' : 'btn-success'}`}
-										onClick={() =>
-											setRoundOpen(round.id, !round.open)
-										}
+										onClick={() => mode === 'supabase'
+										? void remote.setRoundOpen(round.id, !round.open).catch(() => {})
+										: setRoundOpen(round.id, !round.open)}
+										disabled={remote.loading || remote.busy}
 									>
 										{round.open
 											? 'Close submissions'
@@ -983,11 +1011,11 @@ export function Organizer() {
 								</div>
 							) : (
 								<p className="text-muted mb-0">
-									Actions in this demo will appear here.
+									{mode === 'supabase' ? 'Organizer actions will appear here.' : 'Actions in this demo will appear here.'}
 								</p>
 							)}
 						</section>
-						<section className="content-card mt-4">
+						{mode === 'demo' && <section className="content-card mt-4">
 							<h2 className="h6">Demo data</h2>
 							<p className="small text-muted">
 								Reset this browser to the sample participants
@@ -1006,7 +1034,7 @@ export function Organizer() {
 							>
 								Reset demo
 							</button>
-						</section>
+						</section>}
 					</div>
 				</div>
 			)}
@@ -1123,6 +1151,7 @@ export function Organizer() {
 								<button
 									type="submit"
 									className="btn btn-primary"
+									disabled={remote.busy}
 								>
 									Save correction
 								</button>

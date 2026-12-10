@@ -11,7 +11,7 @@ interface StoredScore {
 	problemId: string
 	result: Result
 	attempts: number | null
-	status: 'pending' | 'verified'
+	status: 'pending' | 'verified' | 'rejected'
 	clientCreatedAt: string
 	receivedAt: string | null
 	delivery: 'queued' | 'sent'
@@ -23,7 +23,7 @@ interface ServerScore {
 	problem_id: string
 	result: Result
 	attempts: number | null
-	status: 'pending' | 'verified'
+	status: 'pending' | 'verified' | 'rejected'
 	client_created_at: string
 	received_at: string
 }

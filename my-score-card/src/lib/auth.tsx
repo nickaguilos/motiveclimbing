@@ -180,7 +180,18 @@ function RemoteAuthProvider({ children }: { children: ReactNode }) {
 				setPhotoUrl(null)
 			}
 		})
-		return () => { active = false; subscription.subscription.unsubscribe() }
+		const onVisible = () => {
+			if (document.visibilityState !== 'visible' || !navigator.onLine) return
+			void supabase?.auth.getSession().then(({ data }) => {
+				if (data.session && active) void loadParticipant(data.session.user.id)
+			})
+		}
+		document.addEventListener('visibilitychange', onVisible)
+		return () => {
+			active = false
+			subscription.subscription.unsubscribe()
+			document.removeEventListener('visibilitychange', onVisible)
+		}
 	}, [])
 
 	const login = async (number: string, pin: string) => {

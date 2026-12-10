@@ -1,5 +1,8 @@
 [functions.competitor-login]
 verify_jwt = true
 
+[functions.organizer-walk-in]
+verify_jwt = true
+
 [auth]
 enable_anonymous_sign_ins = true

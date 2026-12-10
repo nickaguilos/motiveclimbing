@@ -17,12 +17,12 @@ export function resultsCsv(data: AppData): string {
   return [header, ...rows].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n'
 }
 
-export function downloadCsv(data: AppData) {
+export function downloadCsv(data: AppData, filename = 'slopers-sleighbells-demo-results.csv') {
   const blob = new Blob(['\uFEFF', resultsCsv(data)], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = 'slopers-sleighbells-demo-results.csv'
+  link.download = filename
   document.body.appendChild(link)
   link.click()
   link.remove()

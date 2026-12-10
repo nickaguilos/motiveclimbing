@@ -47,7 +47,7 @@ function AppShell() {
 	const { data } = useStore()
 	const accessPage = pathname === '/login' || pathname === '/onboarding'
 	const showOrganizerMenu = participant?.number === '111' || (mode === 'demo' && pathname.startsWith('/organizer'))
-	const pendingCount = data.scores.filter((score) => score.status === 'pending').length
+	const pendingCount = mode === 'demo' ? data.scores.filter((score) => score.status === 'pending').length : 0
 
   useEffect(() => {
     if (!menuOpen) return

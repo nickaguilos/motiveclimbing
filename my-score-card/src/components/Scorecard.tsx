@@ -11,6 +11,7 @@ import {
 import { useStore } from '../lib/store'
 import { useAuth } from '../lib/auth'
 import { useRemoteScores } from '../lib/remoteScores'
+import { supabase } from '../lib/supabase'
 
 const resultText: Record<Result, string> = { top: 'Top', zone: 'Zone', 'no-send': 'No send' }
 
@@ -18,9 +19,25 @@ export function Scorecard() {
 	const { data, submit } = useStore()
 	const { mode, participant, profile, avatarUrl, photoUrl } = useAuth()
 	const remoteScores = useRemoteScores(mode === 'supabase' ? participant?.id ?? null : null)
+	const [remoteRounds, setRemoteRounds] = useState<Record<string, boolean>>({})
+	useEffect(() => {
+		const client = supabase
+		if (mode !== 'supabase' || !client) return
+		const refresh = async () => {
+			const { data: rows } = await client.from('round_state').select('id, open')
+			if (rows) setRemoteRounds(Object.fromEntries(rows.map((item) => [item.id, item.open])))
+		}
+		void refresh()
+		const onVisible = () => { if (document.visibilityState === 'visible') void refresh() }
+		document.addEventListener('visibilitychange', onVisible)
+		return () => document.removeEventListener('visibilitychange', onVisible)
+	}, [mode])
 	const { round } = useParams<{ round: string }>()
 	const roundId = participant?.audience === 'kids' ? 'kids' : round === 'finals' ? 'finals' : 'adult-qualification'
-	const selectedRound = data.rounds.find((item) => item.id === roundId && item.audience === participant?.audience)
+	const localRound = data.rounds.find((item) => item.id === roundId && item.audience === participant?.audience)
+	const selectedRound = localRound && mode === 'supabase' && remoteRounds[roundId] !== undefined
+		? { ...localRound, open: remoteRounds[roundId] }
+		: localRound
 	const roundProblems = data.problems.filter((problem) => problem.roundId === selectedRound?.id)
 	const scores = mode === 'demo' ? data.scores : remoteScores.scores
 	const walls = [...new Set(roundProblems.map((problem) => problem.wall))]
