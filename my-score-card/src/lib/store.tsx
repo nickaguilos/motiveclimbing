@@ -14,6 +14,7 @@ import {
 } from './model'
 
 const STORAGE_KEY = 'my-score-card-demo-v1'
+const problemLayout = new Map(initialData.problems.map(({ id, wall, number }) => [id, { wall, number }]))
 
 function readData(): AppData {
 	try {
@@ -49,6 +50,7 @@ function readData(): AppData {
 				),
 				problems: savedData.problems.map((problem) => ({
 					...problem,
+					...problemLayout.get(problem.id),
 					points:
 						typeof problem.points === 'number' &&
 						Number.isFinite(problem.points) &&

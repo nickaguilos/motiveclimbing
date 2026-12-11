@@ -61,6 +61,9 @@ const adultProblems: Problem[] = ['A', 'B', 'C'].flatMap((wall) =>
 		number: index + 1,
 		points: null,
 	})),
+).map((problem) =>
+	// Keep the ID stable so saved scores and point values follow the moved route.
+	problem.id === 'adult-C-10' ? { ...problem, wall: 'B', number: 11 } : problem,
 )
 
 export const initialData: AppData = {

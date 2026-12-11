@@ -13,6 +13,14 @@ describe('event setup', () => {
     expect(initialData.problems.filter((problem) => problem.roundId === 'finals')).toHaveLength(3)
   })
 
+  it('shows 10 routes on A, 11 on B, and 9 on C while retaining the moved route ID', () => {
+    const qualification = initialData.problems.filter((problem) => problem.roundId === 'adult-qualification')
+    expect(qualification.filter((problem) => problem.wall === 'A').map((problem) => problem.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(qualification.filter((problem) => problem.wall === 'B').map((problem) => problem.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+    expect(qualification.filter((problem) => problem.wall === 'C').map((problem) => problem.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(qualification.find((problem) => problem.id === 'adult-C-10')).toMatchObject({ wall: 'B', number: 11 })
+  })
+
   it('counts recorded results without organizer review and never infers a rank', () => {
     const ids = initialData.problems.filter((problem) => problem.roundId === 'adult-qualification').map((problem) => problem.id)
     expect(countResults(initialData.scores, 'p-024', ids, 'adult-qualification')).toEqual({ tops: 1, zones: 0, recorded: 2, pending: 0 })

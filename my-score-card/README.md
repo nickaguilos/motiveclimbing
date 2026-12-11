@@ -29,7 +29,7 @@ The repository includes `.github/workflows/pages.yml`, which tests and builds `m
 
 ## Included workflow
 
-- Qualification: three walls with ten problems each. Results are Top or No send; there are no zones in qualification.
+- Qualification: Wall A has 10 problems, Wall B has 11, and Wall C has 9. Results are Top or No send; there are no zones in qualification.
 - Separate kids round: six problems.
 - Finals: three problems, closed in the sample state.
 - Competitor login, optional nickname setup, and self-reported results that count when received. Each submission records one attempt. After a No send, the climber rejoins the line and can record another result when called again. Offline entries count after they sync.
