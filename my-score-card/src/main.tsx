@@ -117,7 +117,7 @@ function AppShell() {
 			<footer className="site-footer text-center">
 				<div className="container d-flex flex-column flex-sm-row justify-content-between gap-2 py-4">
 					<span>Slopers &amp; Sleighbells · December 12, 2026</span>
-					<span className="fw-bold">My Scorecard by <u>Motive Supply</u><br></br> <span className="badge text-bg-secondary">Alpha V0.1</span></span>
+					<span className="fw-bold">My Scorecard by <u>Motive Supply</u> <span className="badge text-bg-secondary">Beta</span></span>
 				</div>
 			</footer>
 		</div>
