@@ -16,7 +16,7 @@ async function filesIn(directory) {
 
 const assets = (await filesIn(join(root, 'assets')))
 	.map((path) => `./${relative(root, path).replaceAll('\\', '/')}`)
-const precache = ['./index.html', ...assets]
+const precache = ['./index.html', './favicon.svg', ...assets]
 const version = createHash('sha256').update(precache.join('\n')).digest('hex').slice(0, 12)
 
 const source = `const CACHE_NAME = 'my-score-card-${version}'
