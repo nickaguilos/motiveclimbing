@@ -474,9 +474,37 @@ button, input, select, textarea {
   border-color: #002cff;
 }
 
+.result-option.top {
+  border-color: #46a66a;
+  background: #edf9f0;
+  color: #166534;
+}
+
+.result-option.no-send {
+  border-color: #df6660;
+  background: #fff1f0;
+  color: #a61b1b;
+}
+
+.result-option.top:hover {
+  border-color: #166534;
+}
+
+.result-option.no-send:hover {
+  border-color: #b42318;
+}
+
 .result-option:focus-within {
   outline: 3px solid rgba(0, 44, 255, .35);
   outline-offset: 3px;
+}
+
+.result-option.top:focus-within {
+  outline-color: rgba(22, 101, 52, .35);
+}
+
+.result-option.no-send:focus-within {
+  outline-color: rgba(180, 35, 24, .35);
 }
 
 .result-option .bi {
@@ -495,9 +523,14 @@ button, input, select, textarea {
   color: #ffffff;
 }
 
+.result-option.top.selected {
+  border-color: #166534;
+  background: #166534;
+}
+
 .result-option.no-send.selected {
-  border-color: #111111;
-  background: #111111;
+  border-color: #b42318;
+  background: #b42318;
 }
 
 .result-option.zone {
