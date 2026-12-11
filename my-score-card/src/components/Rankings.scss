@@ -28,6 +28,17 @@
 	border-top: 1px solid #dedee4;
 }
 
+.ranking-position {
+	display: grid;
+	place-items: center;
+	flex: 0 0 2.25rem;
+	height: 2.25rem;
+	border-radius: 50%;
+	background: #eef1ff;
+	color: #002cff;
+	font-weight: 700;
+}
+
 .ranking-number {
 	color: #666666;
 	font-size: .85rem;

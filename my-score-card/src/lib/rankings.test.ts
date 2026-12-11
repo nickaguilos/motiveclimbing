@@ -36,4 +36,15 @@ describe('category rankings visibility', () => {
 			'S. G.',
 		)
 	})
+
+	it('excludes test accounts and orders the remaining competitor numbers', () => {
+		const data = structuredClone(initialData)
+		const viewer = data.participants[0]
+		data.participants.push(
+			{ ...viewer, id: 'organizer', number: '111' },
+			{ ...viewer, id: 'test', number: '311' },
+			{ ...viewer, id: 'later', number: '025' },
+		)
+		expect(demoCategoryMates(data, viewer).map((mate) => mate.competitor_number)).toEqual(['024', '025'])
+	})
 })

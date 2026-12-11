@@ -23,8 +23,11 @@ export function demoCategoryMates(
 		.filter(
 			(mate) =>
 				mate.audience === viewer.audience &&
-				mate.category === viewer.category,
+				mate.category === viewer.category &&
+				mate.number !== '111' &&
+				mate.number !== '311',
 		)
+		.sort((a, b) => Number(a.number) - Number(b.number))
 		.map((mate) => ({
 			competitor_number: mate.number,
 			display_name:

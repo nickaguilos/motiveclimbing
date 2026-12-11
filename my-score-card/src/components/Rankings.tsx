@@ -40,24 +40,13 @@ export function Rankings() {
 
 	return (
 		<main className="container py-4 py-lg-5 flex-grow-1 rankings-page">
-			<header className="mb-4">
-				<h1 className="mb-2">Rankings</h1>
-				<p className="text-muted mb-0">
-					{participant.category} ·{' '}
-					{participant.audience === 'kids' ? 'Kids' : 'Adults'}
-				</p>
-			</header>
 			<section
 				className="content-card"
 				aria-label={`${participant.category} rankings`}
 			>
 				<div className="rankings-empty text-center">
 					<i className="bi bi-trophy" aria-hidden="true" />
-					<h2 className="h4 mt-3">Standings are coming</h2>
-					<p className="text-muted mb-0">
-						Placings will appear here when verified scores are
-						connected. You’ll only see your category.
-					</p>
+					<h2 className="h4 mt-3">Rankings</h2>
 				</div>
 				<div className="d-flex align-items-center justify-content-between gap-3 mb-3">
 					<h2 className="h5 mb-0">Category mates</h2>
@@ -76,6 +65,7 @@ export function Rankings() {
 						</button>
 					)}
 				</div>
+				<p className="text-muted small mb-3">Listed by competitor number. Official placings are not calculated yet.</p>
 				{loading ? (
 					<p role="status" className="text-muted mb-0">
 						Loading your category…
@@ -89,12 +79,13 @@ export function Rankings() {
 						No climbers are listed yet.
 					</p>
 				) : (
-					<ul className="list-unstyled mb-0">
-						{visibleMates.map((mate) => (
+					<ol className="list-unstyled mb-0">
+						{visibleMates.map((mate, index) => (
 							<li
 								className="ranking-row"
 								key={mate.competitor_number}
 							>
+								<span className="ranking-position" aria-label={`List position ${index + 1}`}>{index + 1}</span>
 								<span className="ranking-number">
 									#{mate.competitor_number}
 								</span>
@@ -106,7 +97,7 @@ export function Rankings() {
 								)}
 							</li>
 						))}
-					</ul>
+					</ol>
 				)}
 			</section>
 		</main>
