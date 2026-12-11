@@ -448,27 +448,79 @@ button, input, select, textarea {
 
 .result-options {
   display: grid;
-  gap: .55rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
 }
 
 .result-option {
+  position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: .7rem;
-  padding: .8rem;
-  border: 1px solid #d9d9df;
-  border-radius: .7rem;
+  justify-content: center;
+  gap: .5rem;
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 1rem;
+  border: 2px solid #d9d9df;
+  border-radius: .85rem;
   cursor: pointer;
-  font-weight: 650;
+  text-align: center;
+  font-weight: 700;
+  transition: border-color .15s, background-color .15s, color .15s;
+}
+
+.result-option:hover {
+  border-color: #002cff;
+}
+
+.result-option:focus-within {
+  outline: 3px solid rgba(0, 44, 255, .35);
+  outline-offset: 3px;
+}
+
+.result-option .bi {
+  font-size: 2.5rem;
+  line-height: 1;
+}
+
+.result-option-label {
+  font-size: 1.35rem;
+  line-height: 1.1;
 }
 
 .result-option.selected {
   border-color: #002cff;
-  background: #f3f5ff;
+  background: #002cff;
+  color: #ffffff;
+}
+
+.result-option.no-send.selected {
+  border-color: #111111;
+  background: #111111;
+}
+
+.result-option.zone {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  min-height: 4.75rem;
+  aspect-ratio: auto;
+}
+
+.result-option.zone .bi {
+  font-size: 1.75rem;
+}
+
+fieldset:disabled .result-option {
+  cursor: not-allowed;
+  opacity: .5;
 }
 
 .result-option input {
-  margin-right: .15rem;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
 }
 
 .result-dot {

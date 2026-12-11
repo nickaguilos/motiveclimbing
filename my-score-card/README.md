@@ -32,13 +32,13 @@ The repository includes `.github/workflows/pages.yml`, which tests and builds `m
 - Qualification: three walls with ten problems each. Results are Top or No send; there are no zones in qualification.
 - Separate kids round: six problems.
 - Finals: three problems, closed in the sample state.
-- Competitor login, optional nickname setup, self-reported results that count when received, and optional attempt count. Offline entries count after they sync.
+- Competitor login, optional nickname setup, and self-reported results that count when received. Each submission records one attempt. After a No send, the climber rejoins the line and can record another result when called again. Offline entries count after they sync.
 - Organizer check-in, walk-in entry, dispute correction or rejection with a required reason and audit trail, and round open/close controls. A disputed result settled by an organizer cannot be overwritten by another competitor submission.
 - Organizer problem setup can save optional point values for each problem. These values do not yet affect score totals or rankings.
 - Rankings shows only category mates. The live list is scoped by a Supabase function to the signed-in competitor's category; placings await confirmed scoring rules.
 - CSV export of recorded entries including status. The file is not official standings.
 
-The scorecard displays recorded result counts, but **does not calculate points, ranks, tie-breaks, or finalists**. Zone rules for the other rounds, attempt rules, finalist cutoffs, category assignments, and who may submit for kids need confirmation before any official scoring logic is added. Older browser-local qualification zone entries are retained for review and excluded from counts.
+The scorecard displays recorded result counts, but **does not calculate points, ranks, tie-breaks, or finalists**. Zone rules for the other rounds, attempt-based scoring, finalist cutoffs, category assignments, and who may submit for kids need confirmation before any official scoring logic is added. Older browser-local qualification zone entries are retained for review and excluded from counts.
 
 The interface uses a black-on-white palette with the Motive logo's royal blue (`#002cff`) as its accent. Degular is selected as the base font through a local font reference. It renders as Degular on devices where the font is installed and falls back to Arial elsewhere. A licensed webfont file or approved web kit is needed before it can display consistently on other devices.
 

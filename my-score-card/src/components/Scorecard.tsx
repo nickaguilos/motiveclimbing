@@ -57,18 +57,12 @@ export function Scorecard() {
 					selectedRound.id
 				)
 			: null
-	const [result, setResult] = useState<Result>('top')
-	const [attempts, setAttempts] = useState('')
+	const [result, setResult] = useState<Result | null>(null)
 	const [message, setMessage] = useState('')
 
 	useEffect(() => {
-		setResult(
-			score && selectedRound && isResultAllowed(selectedRound.id, score.result)
-				? score.result
-				: 'top'
-		)
-		setAttempts(score?.attempts?.toString() ?? '')
-	}, [score?.id, score?.result, score?.attempts, selectedRound?.id])
+		if (modalOpen) setResult(null)
+	}, [modalOpen, selectedProblem?.id])
 	useEffect(() => {
 		setMessage('')
 	}, [participant?.id, selectedProblem?.id])
@@ -89,9 +83,8 @@ export function Scorecard() {
 	const onSubmit = async (event: FormEvent) => {
 		event.preventDefault()
 		if (!participant || !selectedProblem) return
-		const parsed = attempts.trim() === '' ? null : Number(attempts)
-		if (parsed !== null && (!Number.isInteger(parsed) || parsed < 1)) {
-			setMessage('Attempts must be a positive whole number, or left blank.')
+		if (!result) {
+			setMessage('Choose a result for this attempt.')
 			return
 		}
 		if (mode === 'supabase') {
@@ -99,9 +92,11 @@ export function Scorecard() {
 				await remoteScores.submit({
 					problemId: selectedProblem.id,
 					result,
-					attempts: parsed,
 				})
-				setMessage('Saved on this phone. It will count when sent.')
+				setMessage(result === 'no-send'
+					? 'No send saved. Rejoin the line and wait to be called again. It will count when sent.'
+					: 'Saved on this phone. It will count when sent.')
+				setResult(null)
 			} catch (cause) {
 				setMessage(cause instanceof Error ? cause.message : 'Could not save this result on your phone. Please try again.')
 			}
@@ -110,14 +105,16 @@ export function Scorecard() {
 		const saved = submit({
 			participantId: participant.id,
 			problemId: selectedProblem.id,
-			result,
-			attempts: parsed
+			result
 		})
 		setMessage(
 			saved
-				? 'Result recorded.'
+				? result === 'no-send'
+					? 'No send recorded. Rejoin the line and wait to be called again.'
+					: 'Result recorded.'
 				: 'This result is unavailable. Check in, open the round, or ask the organizer if it was settled.'
 		)
+		if (saved) setResult(null)
 	}
 
 	if (!participant || !selectedRound)
@@ -262,45 +259,31 @@ export function Scorecard() {
 								}
 							>
 								<legend className="form-label fw-semibold fs-6">Result</legend>
-								<div className="result-options mb-4">
-									{resultOptionsForRound(selectedRound.id).map((item) => (
+								<div className="result-options mb-3">
+									{(['top', 'no-send', 'zone'] as Result[]).filter((item) => resultOptionsForRound(selectedRound.id).includes(item)).map((item) => (
 										<label
 											key={item}
-											className={`result-option ${result === item ? 'selected' : ''}`}
+											className={`result-option ${item} ${result === item ? 'selected' : ''}`}
 										>
 											<input
 												type="radio"
 												name="result"
 												value={item}
 												checked={result === item}
-												onChange={() => setResult(item)}
+												onChange={() => { setResult(item); setMessage('') }}
 											/>
-											<span className={`result-dot ${item}`} />
-											<span>{resultText[item]}</span>
+											<i className={`bi bi-${item === 'top' ? 'check-lg' : item === 'no-send' ? 'x-lg' : 'dash-lg'}`} aria-hidden="true" />
+											<span className="result-option-label">{resultText[item]}</span>
 										</label>
 									))}
 								</div>
-								<label className="form-label fw-semibold" htmlFor="attempts">
-									Attempts{' '}
-									<span className="text-muted fw-normal">(optional)</span>
-								</label>
-								<input
-									id="attempts"
-									className="form-control mb-2"
-									type="number"
-									inputMode="numeric"
-									min="1"
-									step="1"
-									placeholder="Leave blank if not tracked"
-									value={attempts}
-									onChange={(event) => setAttempts(event.target.value)}
-								/>
 								<p className="form-text mb-4">
-									Attempts are saved but do not affect totals until the event rules are confirmed.
+									One attempt when your name is called. After a No send, rejoin the line and wait to be called again.
 								</p>
 								<button
 									className="btn btn-primary w-100 py-3 fw-semibold"
 									type="submit"
+									disabled={!result}
 								>
 									Record result <i className="bi bi-arrow-right ms-1" />
 								</button>

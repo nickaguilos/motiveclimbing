@@ -40,7 +40,7 @@ function readData(): AppData {
 			return {
 				...savedData,
 				scores: savedData.scores.map((score) =>
-					score.status === 'pending' ? { ...score, status: 'verified' } : score,
+					({ ...score, attempts: 1, status: score.status === 'pending' ? 'verified' : score.status }),
 				),
 				rounds: savedData.rounds.map((round) =>
 					round.id === 'adult-qualification'
@@ -68,7 +68,6 @@ type ScoreInput = {
 	participantId: string
 	problemId: string
 	result: Result
-	attempts: number | null
 }
 
 interface StoreValue {
@@ -139,11 +138,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 			!isResultAllowed(round.id, input.result)
 		)
 			return false
-		if (
-			input.attempts !== null &&
-			(!Number.isInteger(input.attempts) || input.attempts < 1)
-		)
-			return false
 		setData((current) => {
 			const old = current.scores.find(
 				(score) =>
@@ -153,6 +147,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 			const score = {
 				id: old?.id ?? uid(),
 				...input,
+				attempts: 1,
 				status: 'verified' as const,
 				updatedAt: now(),
 			}

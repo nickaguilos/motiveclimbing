@@ -204,7 +204,6 @@ export function useRemoteScores(competitorId: string | null) {
 	const submit = useCallback(async (input: {
 		problemId: string
 		result: Result
-		attempts: number | null
 	}) => {
 		if (!competitorId) throw new Error('Log in before recording a result.')
 		const latestForProblem = (await readEntries(competitorId))
@@ -216,7 +215,7 @@ export function useRemoteScores(competitorId: string | null) {
 			competitorId,
 			problemId: input.problemId,
 			result: input.result,
-			attempts: input.attempts,
+			attempts: 1,
 			status: 'pending',
 			clientCreatedAt: new Date().toISOString(),
 			receivedAt: null,

@@ -47,7 +47,6 @@ export function Organizer() {
 	const [filter, setFilter] = useState('all')
 	const [correction, setCorrection] = useState<Score | null>(null)
 	const [correctResult, setCorrectResult] = useState<Result>('top')
-	const [correctAttempts, setCorrectAttempts] = useState('')
 	const [reason, setReason] = useState('')
 	const [formError, setFormError] = useState('')
 	const [newName, setNewName] = useState('')
@@ -168,32 +167,25 @@ export function Organizer() {
 				? score.result
 				: 'top',
 		)
-		setCorrectAttempts(score.attempts?.toString() ?? '')
 		setReason('')
 		setFormError('')
 	}
 	const saveCorrection = async (event: FormEvent) => {
 		event.preventDefault()
 		if (!correction) return
-		const parsed =
-			correctAttempts.trim() === '' ? null : Number(correctAttempts)
 		if (reason.trim().length < 3) {
 			setFormError('Add a reason for the audit history.')
 			return
 		}
-		if (parsed !== null && (!Number.isInteger(parsed) || parsed < 1)) {
-			setFormError('Attempts must be a positive whole number, or blank.')
-			return
-		}
 		if (mode === 'supabase') {
 			try {
-				await remote.correct(correction.id, correctResult, parsed, reason)
+				await remote.correct(correction.id, correctResult, 1, reason)
 				setCorrection(null)
 			} catch {
 				setFormError('Could not save the correction. Check the organizer message and try again.')
 			}
 		} else {
-			correct(correction.id, correctResult, parsed, reason)
+			correct(correction.id, correctResult, 1, reason)
 			setCorrection(null)
 		}
 	}
@@ -1021,23 +1013,6 @@ export function Organizer() {
 									</option>
 								))}
 							</select>
-							<label
-								className="form-label"
-								htmlFor="correct-attempts"
-							>
-								Attempts (optional)
-							</label>
-							<input
-								id="correct-attempts"
-								type="number"
-								min="1"
-								step="1"
-								className="form-control mb-3"
-								value={correctAttempts}
-								onChange={(event) =>
-									setCorrectAttempts(event.target.value)
-								}
-							/>
 							<label
 								className="form-label"
 								htmlFor="correction-reason"
