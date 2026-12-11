@@ -12,6 +12,7 @@ interface StoredScore {
 	result: Result
 	attempts: number | null
 	status: 'pending' | 'verified' | 'rejected'
+	organizerLocked?: boolean
 	clientCreatedAt: string
 	receivedAt: string | null
 	delivery: 'queued' | 'sent'
@@ -24,6 +25,7 @@ interface ServerScore {
 	result: Result
 	attempts: number | null
 	status: 'pending' | 'verified' | 'rejected'
+	organizer_locked: boolean
 	client_created_at: string
 	received_at: string
 }
@@ -47,6 +49,21 @@ async function saveEntry(entry: StoredScore): Promise<void> {
 		await new Promise<void>((resolve, reject) => {
 			const transaction = database.transaction(STORE_NAME, 'readwrite')
 			transaction.objectStore(STORE_NAME).put(entry)
+			transaction.oncomplete = () => resolve()
+			transaction.onerror = () => reject(transaction.error)
+			transaction.onabort = () => reject(transaction.error)
+		})
+	} finally {
+		database.close()
+	}
+}
+
+async function removeEntry(id: string): Promise<void> {
+	const database = await openDatabase()
+	try {
+		await new Promise<void>((resolve, reject) => {
+			const transaction = database.transaction(STORE_NAME, 'readwrite')
+			transaction.objectStore(STORE_NAME).delete(id)
 			transaction.oncomplete = () => resolve()
 			transaction.onerror = () => reject(transaction.error)
 			transaction.onabort = () => reject(transaction.error)
@@ -80,6 +97,7 @@ function toScore(entry: StoredScore, participantId: string): Score {
 		result: entry.result,
 		attempts: entry.attempts,
 		status: entry.status,
+		organizerLocked: entry.organizerLocked,
 		updatedAt: entry.clientCreatedAt,
 	}
 }
@@ -95,7 +113,7 @@ export function useRemoteScores(competitorId: string | null) {
 		if (navigator.onLine) {
 			try {
 				const { data, error: fetchError } = await supabase.from('score_submissions')
-					.select('id, competitor_id, problem_id, result, attempts, status, client_created_at, received_at')
+					.select('id, competitor_id, problem_id, result, attempts, status, organizer_locked, client_created_at, received_at')
 					.order('received_at', { ascending: false })
 					.limit(1000)
 				if (fetchError) throw fetchError
@@ -107,6 +125,7 @@ export function useRemoteScores(competitorId: string | null) {
 						result: row.result,
 						attempts: row.attempts,
 						status: row.status,
+						organizerLocked: row.organizer_locked,
 						clientCreatedAt: row.client_created_at,
 						receivedAt: row.received_at,
 						delivery: 'sent',
@@ -143,10 +162,16 @@ export function useRemoteScores(competitorId: string | null) {
 					p_client_created_at: entry.clientCreatedAt,
 				})
 				if (submitError) {
+					if (submitError.message.includes('Result locked by organizer')) {
+						await removeEntry(entry.id)
+						await refresh()
+						setError('An organizer settled this result. Your unsent change was not applied.')
+						return
+					}
 					setError('A result is still saved on this phone. Tap Retry when connected.')
 					break
 				}
-				await saveEntry({ ...entry, delivery: 'sent', receivedAt: new Date().toISOString() })
+				await saveEntry({ ...entry, status: 'verified', delivery: 'sent', receivedAt: new Date().toISOString() })
 				setError('')
 				setEntries(await readEntries(competitorId))
 			}
@@ -182,6 +207,10 @@ export function useRemoteScores(competitorId: string | null) {
 		attempts: number | null
 	}) => {
 		if (!competitorId) throw new Error('Log in before recording a result.')
+		const latestForProblem = (await readEntries(competitorId))
+			.filter((entry) => entry.problemId === input.problemId)
+			.sort((a, b) => b.clientCreatedAt.localeCompare(a.clientCreatedAt))[0]
+		if (latestForProblem?.organizerLocked) throw new Error('An organizer settled this result. Ask the desk to change it.')
 		const entry: StoredScore = {
 			id: crypto.randomUUID(),
 			competitorId,
@@ -204,8 +233,13 @@ export function useRemoteScores(competitorId: string | null) {
 	const latest = ordered.filter((entry, index) =>
 		ordered.findIndex((candidate) => candidate.problemId === entry.problemId) === index,
 	)
+	const received = ordered.filter((entry) => entry.delivery === 'sent')
+	const latestReceived = received.filter((entry, index) =>
+		received.findIndex((candidate) => candidate.problemId === entry.problemId) === index,
+	)
 	return {
 		scores: latest.map((entry) => toScore(entry, competitorId ?? '')),
+		recordedScores: latestReceived.map((entry) => toScore(entry, competitorId ?? '')),
 		queuedProblemIds: new Set(latest.filter((entry) => entry.delivery === 'queued').map((entry) => entry.problemId)),
 		queuedCount: entries.filter((entry) => entry.competitorId === competitorId && entry.delivery === 'queued').length,
 		error,

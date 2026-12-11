@@ -96,8 +96,7 @@ export function useOrganizerRemote(enabled: boolean) {
 		refresh,
 		checkIn: (id: string, checkedIn: boolean) => run('organizer_check_in', { p_competitor_id: id, p_checked_in: checkedIn }),
 		setRoundOpen: (id: RoundId, open: boolean) => run('organizer_set_round', { p_round_id: id, p_open: open }),
-		verify: (id: string) => run('organizer_review_score', { p_score_id: id, p_action: 'verify' }),
-		reject: (id: string) => run('organizer_review_score', { p_score_id: id, p_action: 'reject' }),
+		reject: (id: string, reason: string) => run('organizer_review_score', { p_score_id: id, p_action: 'reject', p_reason: reason }),
 		correct: (id: string, result: Result, attempts: number | null, reason: string) => run('organizer_review_score', {
 			p_score_id: id,
 			p_action: 'correct',

@@ -51,7 +51,7 @@ export function Scorecard() {
 	const counts =
 		participant && selectedRound
 			? countResults(
-					scores,
+					mode === 'supabase' ? remoteScores.recordedScores : scores,
 					participant.id,
 					roundProblems.map((problem) => problem.id),
 					selectedRound.id
@@ -101,9 +101,9 @@ export function Scorecard() {
 					result,
 					attempts: parsed,
 				})
-				setMessage('Saved on this phone. It will send when connected.')
-			} catch {
-				setMessage('Could not save this result on your phone. Please try again.')
+				setMessage('Saved on this phone. It will count when sent.')
+			} catch (cause) {
+				setMessage(cause instanceof Error ? cause.message : 'Could not save this result on your phone. Please try again.')
 			}
 			return
 		}
@@ -115,8 +115,8 @@ export function Scorecard() {
 		})
 		setMessage(
 			saved
-				? 'Submitted for organizer verification.'
-				: 'This submission is unavailable. Check in and open the round first.'
+				? 'Result recorded.'
+				: 'This result is unavailable. Check in, open the round, or ask the organizer if it was settled.'
 		)
 	}
 
@@ -141,8 +141,8 @@ export function Scorecard() {
 					</div>
 				</header>
 				<div className="stat-grid my-4">
-						<div className="stat-card">
-							<span>Verified tops</span>
+					<div className="stat-card">
+						<span>Recorded tops</span>
 							<strong>
 								{counts?.tops ?? 0}
 								<small> / {roundProblems.length}</small>
@@ -151,8 +151,8 @@ export function Scorecard() {
 						<div className="stat-card">
 							<span>
 								{selectedRound.id === 'adult-qualification'
-									? 'Verified entries'
-									: 'Verified zones'}
+									? 'Recorded entries'
+									: 'Recorded zones'}
 							</span>
 							<strong>
 								{selectedRound.id === 'adult-qualification'
@@ -161,8 +161,8 @@ export function Scorecard() {
 							</strong>
 						</div>
 						<div className="stat-card">
-							<span>{mode === 'supabase' ? 'Pending or unsent' : 'Awaiting review'}</span>
-							<strong>{counts?.pending ?? 0}</strong>
+							<span>Waiting to sync</span>
+							<strong>{mode === 'supabase' ? remoteScores.queuedProblemIds.size : counts?.pending ?? 0}</strong>
 						</div>
 					</div>
 				<div className="problem-grid-card card py-3 border-0 shadow">
@@ -199,7 +199,7 @@ export function Scorecard() {
 												{invalidZone
 													? 'Needs correction'
 													: current
-														? `${resultText[current.result]} · ${mode === 'supabase' && remoteScores.queuedProblemIds.has(problem.id) ? 'saved on phone' : current.status}`
+														? `${resultText[current.result]} · ${mode === 'supabase' && remoteScores.queuedProblemIds.has(problem.id) ? 'saved on phone' : current.organizerLocked ? 'organizer settled' : current.status === 'verified' ? 'recorded' : current.status}`
 														: 'Unrecorded'}
 											</span>
 										</button>
@@ -220,26 +220,9 @@ export function Scorecard() {
 								<h2 id="record-heading" className="h3 mb-1">
 									Record a result
 								</h2>
-								<p className="text-muted mb-0 small">
-									Submissions wait for organizer verification.
-								</p>
 							</div>
 						</div>
-							{mode === 'supabase' && <div className="alert alert-info small">Results are saved on this phone first and sent to the organizer when connected. Sent results wait for verification.</div>}
-							{/* <div className="mb-4">
-							<div className="small text-muted">
-								Demo climber · #{participant.number}
-							</div>
-							<strong>{participant.name}</strong>
-							<div className="d-flex align-items-center gap-2 mt-1 small">
-								<span className="text-muted">{participant.category}</span>
-								<span
-									className={`status-chip ${participant.checkedIn ? 'checked' : ''}`}
-								>
-									{participant.checkedIn ? 'Checked in' : 'Not checked in'}
-								</span>
-							</div>
-						</div> */}
+
 						{selectedRound.id === 'finals' && !selectedRound.open && (
 							<div className="alert alert-info" role="status">
 								Finals are not open yet. Submissions will be available when organizers open the round.
@@ -267,26 +250,14 @@ export function Scorecard() {
 								</option>
 							))}
 						</select>
-						{/* {legacyZone && (
-							<div className="alert alert-warning small">
-								An older zone result is saved for this qualification problem. Zones
-								no longer apply here. Resubmit a valid result or ask an organizer to
-								correct it.
-							</div>
-						)}
-						{score && !legacyZone && (
-							<div
-								className={`alert ${score.status === 'verified' ? 'alert-success' : 'alert-warning'} small`}
-							>
-								Current result: <strong>{resultText[score.result]}</strong> ·{' '}
-								{score.status}. A new submission returns it to pending review.
-							</div>
-						)} */}
+						{score && !score.organizerLocked && <div className="alert alert-info small">Current result: <strong>{resultText[score.result]}</strong> · {mode === 'supabase' && remoteScores.queuedProblemIds.has(score.problemId) ? 'waiting to sync' : score.status === 'verified' ? 'recorded' : score.status}.</div>}
+						{score?.organizerLocked && <div className="alert alert-info small">An organizer settled this result. Ask the desk if it needs another change.</div>}
 						<form onSubmit={onSubmit}>
 							<fieldset
 								disabled={
 									!participant.checkedIn ||
 									!selectedRound.open ||
+									score?.organizerLocked ||
 									!selectedProblem
 								}
 							>
@@ -325,14 +296,13 @@ export function Scorecard() {
 									onChange={(event) => setAttempts(event.target.value)}
 								/>
 								<p className="form-text mb-4">
-									Captured for review only. Official attempt rules are still being
-									decided.
+									Attempts are saved but do not affect totals until the event rules are confirmed.
 								</p>
 								<button
 									className="btn btn-primary w-100 py-3 fw-semibold"
 									type="submit"
 								>
-									Submit for verification <i className="bi bi-arrow-right ms-1" />
+									Record result <i className="bi bi-arrow-right ms-1" />
 								</button>
 							</fieldset>
 						</form>
@@ -349,11 +319,7 @@ export function Scorecard() {
 								{message}
 							</p>
 						)}
-						<div className="rule-note mt-4">
-							<i className="bi bi-shield-check me-2" />
-							Only verified entries count in the totals. Rankings and finalist cutoffs
-							await the official rules.
-						</div>
+						{mode === 'supabase' && <p className="text-center text-muted"><small>Results are saved on this phone first. They count as soon as they reach the server.</small></p>}
 					</section>
 					</div>
 				</div>

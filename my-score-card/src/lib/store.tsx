@@ -39,6 +39,9 @@ function readData(): AppData {
 			const savedData = data as AppData
 			return {
 				...savedData,
+				scores: savedData.scores.map((score) =>
+					score.status === 'pending' ? { ...score, status: 'verified' } : score,
+				),
 				rounds: savedData.rounds.map((round) =>
 					round.id === 'adult-qualification'
 						? { ...round, name: 'Qualification' }
@@ -71,8 +74,7 @@ type ScoreInput = {
 interface StoreValue {
 	data: AppData
 	submit: (input: ScoreInput) => boolean
-	verify: (scoreId: string) => void
-	reject: (scoreId: string) => void
+	reject: (scoreId: string, reason: string) => void
 	correct: (
 		scoreId: string,
 		result: Result,
@@ -125,10 +127,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 			(item) => item.id === input.problemId,
 		)
 		const round = data.rounds.find((item) => item.id === problem?.roundId)
+		const settled = data.scores.find(
+			(score) => score.participantId === input.participantId && score.problemId === input.problemId,
+		)
 		if (
 			!participant?.checkedIn ||
 			!problem ||
 			!round?.open ||
+			settled?.organizerLocked ||
 			participant.audience !== round.audience ||
 			!isResultAllowed(round.id, input.result)
 		)
@@ -147,7 +153,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 			const score = {
 				id: old?.id ?? uid(),
 				...input,
-				status: 'pending' as const,
+				status: 'verified' as const,
 				updatedAt: now(),
 			}
 			return {
@@ -162,7 +168,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 								id: uid(),
 								at: now(),
 								action: 'resubmitted',
-								detail: `${participant.number} · ${problem.id}: ${old.result} (${old.status}) → ${input.result} (pending)`,
+								detail: `${participant.number} · ${problem.id}: ${old.result} (${old.status}) → ${input.result} (recorded)`,
 							},
 							...current.audit,
 						]
@@ -172,51 +178,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 		return true
 	}
 
-	const verify = (scoreId: string) =>
+	const reject = (scoreId: string, reason: string) =>
 		setData((current) => {
 			const score = current.scores.find((item) => item.id === scoreId)
-			const problem = current.problems.find(
-				(item) => item.id === score?.problemId,
-			)
-			if (
-				!score ||
-				!problem ||
-				score.status !== 'pending' ||
-				!isResultAllowed(problem.roundId, score.result)
-			)
-				return current
+			if (!score || score.status === 'rejected' || reason.trim().length < 3) return current
 			return {
 				...current,
 				scores: current.scores.map((item) =>
-					item.id === scoreId
-						? { ...item, status: 'verified', updatedAt: now() }
-						: item,
+					item.id === scoreId ? { ...item, status: 'rejected', organizerLocked: true, updatedAt: now() } : item,
 				),
 				audit: [
 					{
 						id: uid(),
 						at: now(),
-						action: 'verified',
-						detail: `${score.participantId} · ${score.problemId}: ${score.result}`,
-					},
-					...current.audit,
-				],
-			}
-		})
-
-	const reject = (scoreId: string) =>
-		setData((current) => {
-			const score = current.scores.find((item) => item.id === scoreId)
-			if (!score || score.status !== 'pending') return current
-			return {
-				...current,
-				scores: current.scores.filter((item) => item.id !== scoreId),
-				audit: [
-					{
-						id: uid(),
-						at: now(),
 						action: 'rejected',
-						detail: `${score.participantId} · ${score.problemId}: ${score.result}`,
+						detail: `${score.participantId} · ${score.problemId}: ${score.result}. Reason: ${reason.trim()}`,
 					},
 					...current.audit,
 				],
@@ -252,6 +228,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 								result,
 								attempts,
 								status: 'verified',
+								organizerLocked: true,
 								updatedAt: now(),
 							}
 						: item,
@@ -401,7 +378,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 			value={{
 				data,
 				submit,
-				verify,
 				reject,
 				correct,
 				checkIn,

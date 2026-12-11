@@ -20,7 +20,6 @@ export const organizerSections = [
 	{ id: 'overview', label: 'Overview', icon: 'speedometer2' },
 	{ id: 'check-in', label: 'Check-in', icon: 'person-check' },
 	{ id: 'entry', label: 'Entry QR', icon: 'qr-code' },
-	{ id: 'verify', label: 'Verify', icon: 'check2-circle' },
 	{ id: 'results', label: 'Results', icon: 'table' },
 	{ id: 'rounds', label: 'Rounds', icon: 'toggles' },
 ] as const
@@ -32,7 +31,6 @@ export function Organizer() {
 	const { mode } = useAuth()
 	const {
 		data: demoData,
-		verify,
 		reject,
 		correct,
 		checkIn,
@@ -136,7 +134,7 @@ export function Organizer() {
 	useEffect(() => {
 		if (mode === 'supabase') void loadRemotePoints()
 	}, [mode])
-	const pending = data.scores.filter((score) => score.status === 'pending')
+	const rejectedCount = data.scores.filter((score) => score.status === 'rejected').length
 	const checkedIn = data.participants.filter(
 		(participant) => participant.checkedIn,
 	).length
@@ -151,7 +149,7 @@ export function Organizer() {
 	const person = (id: string) =>
 		data.participants.find((item) => item.id === id)
 	const problem = (id: string) => data.problems.find((item) => item.id === id)
-	const validVerifiedCount = data.scores.filter((score) => {
+	const recordedCount = data.scores.filter((score) => {
 		const route = problem(score.problemId)
 		return (
 			score.status === 'verified' &&
@@ -179,7 +177,7 @@ export function Organizer() {
 		if (!correction) return
 		const parsed =
 			correctAttempts.trim() === '' ? null : Number(correctAttempts)
-		if (!reason.trim()) {
+		if (reason.trim().length < 3) {
 			setFormError('Add a reason for the audit history.')
 			return
 		}
@@ -196,6 +194,24 @@ export function Organizer() {
 			}
 		} else {
 			correct(correction.id, correctResult, parsed, reason)
+			setCorrection(null)
+		}
+	}
+	const rejectCorrection = async () => {
+		if (!correction) return
+		if (reason.trim().length < 3) {
+			setFormError('Add a reason for the audit history.')
+			return
+		}
+		if (mode === 'supabase') {
+			try {
+				await remote.reject(correction.id, reason)
+				setCorrection(null)
+			} catch {
+				setFormError('Could not reject this result. Check the organizer message and try again.')
+			}
+		} else {
+			reject(correction.id, reason)
 			setCorrection(null)
 		}
 	}
@@ -322,16 +338,16 @@ export function Organizer() {
 						</div>
 						<div className="col-6 col-lg-3">
 							<Metric
-								label="Pending review"
-								value={pending.length}
-								icon="hourglass-split"
+								label="Recorded entries"
+								value={recordedCount}
+								icon="check2-circle"
 							/>
 						</div>
 						<div className="col-6 col-lg-3">
 							<Metric
-								label="Verified entries"
-								value={validVerifiedCount}
-								icon="patch-check"
+								label="Rejected entries"
+								value={rejectedCount}
+								icon="exclamation-circle"
 							/>
 						</div>
 					</div>
@@ -378,18 +394,16 @@ export function Organizer() {
 						<div className="col-lg-5">
 							<section className="content-card h-100">
 								<div className="section-heading">
-									<h2>Needs attention</h2>
+									<h2>Dispute resolution</h2>
 								</div>
 								<p className="mb-3">
-									{pending.length
-										? `${pending.length} score ${pending.length === 1 ? 'submission is' : 'submissions are'} waiting for verification.`
-										: 'All submitted scores have been reviewed.'}
+									Climbers' results count once received. Use the results log to correct or reject a disputed entry.
 								</p>
 								<button
 									className="btn btn-primary"
-									onClick={() => openSection('verify')}
+									onClick={() => openSection('results')}
 								>
-									Review submissions{' '}
+									Open results{' '}
 									<i className="bi bi-arrow-right ms-1" />
 								</button>
 								<hr />
@@ -546,100 +560,6 @@ export function Organizer() {
 				</div>
 			)}
 
-			{tab === 'verify' && (
-				<section className="content-card">
-					<div className="section-heading">
-						<h2>Pending verification</h2>
-						<span className="small text-muted">
-							{pending.length} to review
-						</span>
-					</div>
-					{pending.length === 0 ? (
-						<div className="empty-state">
-							<i className="bi bi-check2-circle" />
-							<h3>All caught up</h3>
-							<p className="mb-0">
-								New competitor submissions will appear here.
-							</p>
-						</div>
-					) : (
-						pending.map((score) => {
-							const climber = person(score.participantId)
-							const route = problem(score.problemId)
-							const needsCorrection =
-								route?.roundId === 'adult-qualification' &&
-								score.result === 'zone'
-							return (
-								<div
-									className="verification-row"
-									key={score.id}
-								>
-									<div>
-										<div className="small text-muted mb-1">
-											#{climber?.number} ·{' '}
-											{climber?.category}
-										</div>
-										<strong>{climber?.name}</strong>
-										<div className="small">
-											{route && problemLabel(route)} ·{' '}
-											{route?.roundId.replaceAll(
-												'-',
-												' ',
-											)}
-										</div>
-									</div>
-									<div className="verification-result">
-										<strong>
-											{score.result === 'no-send'
-												? 'No send'
-												: score.result === 'top'
-													? 'Top'
-													: 'Zone'}
-										</strong>
-										<span>
-											{needsCorrection
-												? 'Needs correction · no zones in qualis'
-												: score.attempts
-													? `${score.attempts} attempt${score.attempts === 1 ? '' : 's'}`
-													: 'Attempts not recorded'}
-										</span>
-									</div>
-									<div className="d-flex gap-2 flex-wrap">
-										<button
-											className="btn btn-sm btn-success"
-											title={
-												needsCorrection
-													? 'Qualification zones must be corrected or rejected'
-													: undefined
-											}
-											onClick={() => mode === 'supabase' ? void remote.verify(score.id).catch(() => {}) : verify(score.id)}
-											disabled={needsCorrection || remote.loading || remote.busy}
-										>
-											Verify
-										</button>
-										<button
-											className="btn btn-sm btn-outline-secondary"
-											onClick={() =>
-												openCorrection(score)
-											}
-										>
-											Correct
-										</button>
-										<button
-											className="btn btn-sm btn-outline-danger"
-											onClick={() => mode === 'supabase' ? void remote.reject(score.id).catch(() => {}) : reject(score.id)}
-											disabled={remote.loading || remote.busy}
-										>
-											Reject
-										</button>
-									</div>
-								</div>
-							)
-						})
-					)}
-				</section>
-			)}
-
 			{tab === 'results' && (
 				<section className="content-card">
 					<div className="section-heading">
@@ -667,9 +587,8 @@ export function Organizer() {
 								<tr>
 									<th>Climber</th>
 									<th>Round</th>
-									<th>Verified tops</th>
-									<th>Verified entries</th>
-									<th>Pending</th>
+									<th>Recorded tops</th>
+									<th>Recorded entries</th>
 									<th>Entries</th>
 								</tr>
 							</thead>
@@ -714,7 +633,6 @@ export function Organizer() {
 													<td>{round.name}</td>
 													<td>{count.tops}</td>
 													<td>{count.recorded}</td>
-													<td>{count.pending}</td>
 													<td>
 														<button
 															className="btn btn-link btn-sm p-0"
@@ -782,20 +700,21 @@ export function Organizer() {
 											</td>
 											<td>
 												<span
-													className={`badge ${score.status === 'verified' ? 'text-bg-success' : 'text-bg-warning'}`}
+												className={`badge ${score.status === 'verified' ? 'text-bg-success' : 'text-bg-warning'}`}
 												>
-													{score.status}
+												{score.status === 'verified' ? 'recorded' : score.status}
 												</span>
 											</td>
 											<td>
+											{data.scores.some((current) => current.id === score.id) ? (
 												<button
 													className="btn btn-link btn-sm p-0"
-													onClick={() =>
-														openCorrection(score)
-													}
+													onClick={() => openCorrection(score)}
+													disabled={remote.loading || remote.busy}
 												>
-													Correct
+													Resolve dispute
 												</button>
+											) : <span className="text-muted small">Superseded</span>}
 											</td>
 										</tr>
 									))}
@@ -1055,10 +974,10 @@ export function Organizer() {
 						<div className="d-flex justify-content-between align-items-start mb-3">
 							<div>
 								<p className="eyebrow mb-1">
-									ORGANIZER CORRECTION
+									DISPUTE RESOLUTION
 								</p>
 								<h2 id="correction-heading" className="h4 mb-0">
-									Edit recorded result
+									Correct or reject result
 								</h2>
 							</div>
 							<button
@@ -1123,12 +1042,13 @@ export function Organizer() {
 								className="form-label"
 								htmlFor="correction-reason"
 							>
-								Reason for correction
+								Reason for change
 							</label>
 							<textarea
 								id="correction-reason"
 								className="form-control mb-3"
 								rows={2}
+								maxLength={500}
 								value={reason}
 								onChange={(event) =>
 									setReason(event.target.value)
@@ -1141,6 +1061,14 @@ export function Organizer() {
 								</p>
 							)}
 							<div className="d-flex justify-content-end gap-2">
+								{correction.status !== 'rejected' && <button
+									type="button"
+									className="btn btn-outline-danger me-auto"
+									onClick={() => void rejectCorrection()}
+									disabled={remote.busy}
+								>
+									Reject result
+								</button>}
 								<button
 									type="button"
 									className="btn btn-outline-secondary"

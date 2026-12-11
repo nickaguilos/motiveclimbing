@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import ReactDOM from 'react-dom/client'
 import { HashRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { StoreProvider, useStore } from './lib/store'
+import { StoreProvider } from './lib/store'
 import { AuthProvider, useAuth } from './lib/auth'
 import { Scorecard } from './components/Scorecard'
 import { Organizer, organizerSections } from './components/Organizer'
@@ -44,10 +44,8 @@ function AppShell() {
 	const { pathname } = useLocation()
 	const navigate = useNavigate()
 	const { mode, participant, participantId, logout } = useAuth()
-	const { data } = useStore()
 	const accessPage = pathname === '/login' || pathname === '/onboarding'
 	const showOrganizerMenu = participant?.number === '111' || (mode === 'demo' && pathname.startsWith('/organizer'))
-	const pendingCount = mode === 'demo' ? data.scores.filter((score) => score.status === 'pending').length : 0
 
   useEffect(() => {
     if (!menuOpen) return
@@ -85,6 +83,7 @@ function AppShell() {
 				<Route path="/rankings" element={<RequireCompetitor><Rankings /></RequireCompetitor>} />
 				<Route path="/profile" element={<RequireCompetitor><EmptyPage name="Profile" /></RequireCompetitor>} />
 				<Route path="/organizer" element={<Navigate to="/organizer/overview" replace />} />
+				<Route path="/organizer/verify" element={<Navigate to="/organizer/results" replace />} />
 				<Route path="/organizer/:section" element={<OrganizerRoute />} />
 				<Route path="*" element={<Navigate to="/scorecard" replace />} />
 			</Routes>
@@ -104,7 +103,7 @@ function AppShell() {
 
 							{showOrganizerMenu && <>
 								<div className="menu-section-label"><i className="bi bi-speedometer2 me-2" aria-hidden="true" />Organizer</div>
-								{organizerSections.map((section) => <NavLink key={section.id} to={`/organizer/${section.id}`} onClick={() => setMenuOpen(false)} className={({ isActive }) => `nav-pill nav-subitem ${isActive ? 'active' : ''}`}><i className={`bi bi-${section.icon} me-2`} aria-hidden="true" />{section.label}{section.id === 'verify' && pendingCount > 0 && <span className="tab-count ms-auto">{pendingCount}</span>}</NavLink>)}
+								{organizerSections.map((section) => <NavLink key={section.id} to={`/organizer/${section.id}`} onClick={() => setMenuOpen(false)} className={({ isActive }) => `nav-pill nav-subitem ${isActive ? 'active' : ''}`}><i className={`bi bi-${section.icon} me-2`} aria-hidden="true" />{section.label}</NavLink>)}
 							</>}
 							{/* <NavLink to="/profile" onClick={() => setMenuOpen(false)} className={({ isActive }) => `nav-pill ${isActive ? 'active' : ''}`}><i className="bi bi-person-circle me-2" aria-hidden="true" />Profile</NavLink> */}
 							<hr />

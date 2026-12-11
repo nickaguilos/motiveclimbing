@@ -13,15 +13,17 @@ describe('event setup', () => {
     expect(initialData.problems.filter((problem) => problem.roundId === 'finals')).toHaveLength(3)
   })
 
-  it('counts only verified results and never infers a rank', () => {
+  it('counts recorded results without organizer review and never infers a rank', () => {
     const ids = initialData.problems.filter((problem) => problem.roundId === 'adult-qualification').map((problem) => problem.id)
-    expect(countResults(initialData.scores, 'p-024', ids, 'adult-qualification')).toEqual({ tops: 1, zones: 0, recorded: 1, pending: 1 })
+    expect(countResults(initialData.scores, 'p-024', ids, 'adult-qualification')).toEqual({ tops: 1, zones: 0, recorded: 2, pending: 0 })
+    const rejected = initialData.scores.map((score) => score.problemId === 'adult-A-1' ? { ...score, status: 'rejected' as const } : score)
+    expect(countResults(rejected, 'p-024', ids, 'adult-qualification').tops).toBe(0)
   })
 
   it('exports score status and round for review', () => {
     const csv = resultsCsv(initialData)
     expect(csv).toContain('"competitor_number","participant"')
-    expect(csv).toContain('"adult-qualification","A","2","no-send","1","pending"')
+    expect(csv).toContain('"adult-qualification","A","2","no-send","1","recorded"')
   })
 
   it('does not allow zones in adult qualification', () => {

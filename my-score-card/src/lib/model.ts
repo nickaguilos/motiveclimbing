@@ -34,6 +34,7 @@ export interface Score {
 	attempts: number | null
 	status: ScoreStatus
 	updatedAt: string
+	organizerLocked?: boolean
 }
 
 export interface AuditEntry {
@@ -141,7 +142,7 @@ export const initialData: AppData = {
 			problemId: 'adult-A-2',
 			result: 'no-send',
 			attempts: 1,
-			status: 'pending',
+			status: 'verified',
 			updatedAt: '2026-12-06T08:05:00.000Z',
 		},
 		{
@@ -159,7 +160,7 @@ export const initialData: AppData = {
 			problemId: 'kids-1',
 			result: 'top',
 			attempts: null,
-			status: 'pending',
+			status: 'verified',
 			updatedAt: '2026-12-06T08:10:00.000Z',
 		},
 	],
@@ -199,7 +200,7 @@ export function countResults(
 	problemIds: string[],
 	roundId: RoundId,
 ) {
-	const verified = scores.filter(
+	const recorded = scores.filter(
 		(score) =>
 			score.participantId === participantId &&
 			problemIds.includes(score.problemId) &&
@@ -207,9 +208,9 @@ export function countResults(
 			isResultAllowed(roundId, score.result),
 	)
 	return {
-		tops: verified.filter((score) => score.result === 'top').length,
-		zones: verified.filter((score) => score.result === 'zone').length,
-		recorded: verified.length,
+		tops: recorded.filter((score) => score.result === 'top').length,
+		zones: recorded.filter((score) => score.result === 'zone').length,
+		recorded: recorded.length,
 		pending: scores.filter(
 			(score) =>
 				score.participantId === participantId &&
