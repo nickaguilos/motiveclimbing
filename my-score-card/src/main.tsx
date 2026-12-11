@@ -101,8 +101,10 @@ function AppShell() {
 
 							<NavLink to="/scorecard/finals" onClick={() => setMenuOpen(false)} className={({ isActive }) => `nav-pill nav-subitem ${isActive ? 'active' : ''}`}><i className="bi bi-star me-2" aria-hidden="true" /> Finals Round</NavLink>
 
+							<hr />
+
 							{showOrganizerMenu && <>
-								<div className="menu-section-label"><i className="bi bi-speedometer2 me-2" aria-hidden="true" />Organizer</div>
+								<div className="menu-section-label">Organizer</div>
 								{organizerSections.map((section) => <NavLink key={section.id} to={`/organizer/${section.id}`} onClick={() => setMenuOpen(false)} className={({ isActive }) => `nav-pill nav-subitem ${isActive ? 'active' : ''}`}><i className={`bi bi-${section.icon} me-2`} aria-hidden="true" />{section.label}</NavLink>)}
 							</>}
 							{/* <NavLink to="/profile" onClick={() => setMenuOpen(false)} className={({ isActive }) => `nav-pill ${isActive ? 'active' : ''}`}><i className="bi bi-person-circle me-2" aria-hidden="true" />Profile</NavLink> */}
