@@ -239,6 +239,7 @@ export function useRemoteScores(competitorId: string | null) {
 	return {
 		scores: latest.map((entry) => toScore(entry, competitorId ?? '')),
 		recordedScores: latestReceived.map((entry) => toScore(entry, competitorId ?? '')),
+		history: received.map((entry) => toScore(entry, competitorId ?? '')),
 		queuedProblemIds: new Set(latest.filter((entry) => entry.delivery === 'queued').map((entry) => entry.problemId)),
 		queuedCount: entries.filter((entry) => entry.competitorId === competitorId && entry.delivery === 'queued').length,
 		error,

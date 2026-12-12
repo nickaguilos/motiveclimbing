@@ -144,13 +144,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 		)
 			return false
 		setData((current) => {
+			const finals = problem.roundId === 'finals'
 			const old = current.scores.find(
 				(score) =>
 					score.participantId === input.participantId &&
 					score.problemId === input.problemId,
 			)
 			const score = {
-				id: old?.id ?? uid(),
+				id: finals ? uid() : old?.id ?? uid(),
 				...input,
 				attempts: 1,
 				status: 'verified' as const,
@@ -160,7 +161,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 				...current,
 				scores: [
 					score,
-					...current.scores.filter((item) => item.id !== old?.id),
+					...current.scores.filter((item) => finals || item.id !== old?.id),
 				],
 				audit: old
 					? [
@@ -188,6 +189,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 		if (!id || !participant || !problem || !round || participant.audience !== round.audience ||
 			!isResultAllowed(round.id, input.result) || previous?.organizerLocked) return false
 		setData((current) => {
+			const finals = problem.roundId === 'finals'
 			if (current.scores.some((item) => item.id === id)) return current
 			const old = current.scores.find((item) =>
 				item.participantId === input.participantId && item.problemId === input.problemId,
@@ -198,7 +200,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 				...current,
 				scores: [{ id, ...input, attempts: 1, status: 'verified' as const, updatedAt: at },
 					...current.scores.filter((item) =>
-						item.participantId !== input.participantId || item.problemId !== input.problemId,
+						finals || item.participantId !== input.participantId || item.problemId !== input.problemId,
 					)],
 				audit: [{
 					id: uid(),

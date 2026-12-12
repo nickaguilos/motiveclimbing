@@ -15,6 +15,7 @@ import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 import { useOrganizerRemote } from '../lib/organizerRemote'
 import { calculateRunningTallies } from '../lib/tally'
+import { calculateFinalsTallies } from '../lib/finals'
 import { adultCategories, isAdultCategory, kidsCategory } from '../lib/categories'
 import { EntryQr } from './EntryQr'
 
@@ -46,6 +47,7 @@ export function Organizer() {
 	const remote = useOrganizerRemote(mode === 'supabase')
 	const data = mode === 'supabase' ? remote.data : demoData
 	const tallies = mode === 'supabase' ? remote.tallies : calculateRunningTallies(demoData)
+	const finalsTallies = mode === 'supabase' ? remote.finalsTallies : calculateFinalsTallies(demoData, demoData.scores)
 	const validSection = organizerSections.some((item) => item.id === section)
 	const tab = section as OrganizerSection
 	const [search, setSearch] = useState('')
@@ -461,9 +463,7 @@ export function Organizer() {
 								</button>
 								<hr />
 								<p className="small text-muted mb-0">
-									This dashboard shows counts and workflow
-									state. Official standings require confirmed
-									scoring and tie-break rules.
+									This dashboard shows counts and workflow state. Rankings and Finals places are provisional until organizers confirm the event results.
 								</p>
 							</section>
 						</div>
@@ -632,8 +632,7 @@ export function Organizer() {
 						<div>
 							<h2>Recorded results</h2>
 							<p className="small text-muted mb-0">
-								Provisional qualification points and tied positions. Finals
-								placing remains manual.
+								Provisional qualification and Finals points. Finals ties use qualification points, then fewer tries to Top and Zone.
 							</p>
 						</div>
 						<div className="d-flex flex-wrap align-items-center gap-2">
@@ -746,6 +745,9 @@ export function Organizer() {
 											const tally = tallies.find((item) =>
 												item.competitorId === participant.id && item.roundId === round.id,
 											)
+											const finalsTally = round.id === 'finals'
+												? finalsTallies.find((item) => item.competitorId === participant.id)
+												: undefined
 											return (
 												<tr
 													key={`${participant.id}-${round.id}`}
@@ -763,10 +765,10 @@ export function Organizer() {
 														</small>
 													</td>
 													<td>{round.name}</td>
-													<td>{tally?.tops ?? count.tops}</td>
-													<td>{tally?.recorded ?? count.recorded}</td>
-													<td>{round.id === 'finals' ? 'Manual' : tally?.missingPoints ? 'Points pending' : tally?.recorded ? tally.points?.toLocaleString() : '—'}</td>
-													<td>{tally?.position ? `#${tally.position}` : '—'}</td>
+													<td>{finalsTally?.tops ?? tally?.tops ?? count.tops}</td>
+													<td>{finalsTally?.recorded ?? tally?.recorded ?? count.recorded}</td>
+													<td>{round.id === 'finals' ? finalsTally?.recorded ? finalsTally.points.toLocaleString() : '—' : tally?.missingPoints ? 'Points pending' : tally?.recorded ? tally.points?.toLocaleString() : '—'}</td>
+													<td>{finalsTally?.position ? `#${finalsTally.position}` : tally?.position ? `#${tally.position}` : '—'}</td>
 													<td>
 														<button
 															className="btn btn-link btn-sm p-0"
@@ -938,7 +940,7 @@ export function Organizer() {
 										setPointsMessage('')
 									}}
 								>
-									{data.rounds.map((round) => (
+									{data.rounds.filter((round) => round.id !== 'finals').map((round) => (
 										<option key={round.id} value={round.id}>
 											{round.name}
 										</option>

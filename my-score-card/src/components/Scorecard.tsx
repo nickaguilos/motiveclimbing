@@ -12,6 +12,7 @@ import { useStore } from '../lib/store'
 import { useAuth } from '../lib/auth'
 import { useRemoteScores } from '../lib/remoteScores'
 import { supabase } from '../lib/supabase'
+import { finalsProblemResult, finalsProblemPoints } from '../lib/finals'
 
 const resultText: Record<Result, string> = { top: 'Top', zone: 'Zone', 'no-send': 'No send' }
 
@@ -40,6 +41,10 @@ export function Scorecard() {
 		: localRound
 	const roundProblems = data.problems.filter((problem) => problem.roundId === selectedRound?.id)
 	const scores = mode === 'demo' ? data.scores : remoteScores.scores
+	const finalsHistory = mode === 'demo' ? data.scores : remoteScores.history
+	const finalsMarks = selectedRound?.id === 'finals' && participant
+		? roundProblems.map((problem) => finalsProblemResult(finalsHistory, participant.id, problem.id))
+		: []
 	const walls = [...new Set(roundProblems.map((problem) => problem.wall))]
 	const [selectedProblemId, setSelectedProblemId] = useState<string | null>(null)
 	const [modalOpen, setModalOpen] = useState(false)
@@ -48,7 +53,7 @@ export function Scorecard() {
 		selectedProblem && participant
 			? getLatestScore(scores, participant.id, selectedProblem.id)
 			: undefined
-	const counts =
+	const basicCounts =
 		participant && selectedRound
 			? countResults(
 					mode === 'supabase' ? remoteScores.recordedScores : scores,
@@ -57,6 +62,14 @@ export function Scorecard() {
 					selectedRound.id
 				)
 			: null
+	const counts = selectedRound?.id === 'finals' && basicCounts
+		? {
+			...basicCounts,
+			tops: finalsMarks.filter((mark) => mark.result === 'top').length,
+			zones: finalsMarks.filter((mark) => mark.result === 'zone').length,
+			recorded: finalsMarks.filter((mark) => mark.result !== null).length,
+		}
+		: basicCounts
 	const [result, setResult] = useState<Result | null>(null)
 	const [message, setMessage] = useState('')
 
@@ -161,6 +174,10 @@ export function Scorecard() {
 							<span>Waiting to sync</span>
 							<strong>{mode === 'supabase' ? remoteScores.queuedProblemIds.size : counts?.pending ?? 0}</strong>
 						</div>
+					{selectedRound.id === 'finals' && <div className="stat-card">
+						<span>Finals points</span>
+						<strong>{finalsMarks.reduce((total, mark) => total + finalsProblemPoints(mark.result), 0)}</strong>
+					</div>}
 					</div>
 				<div className="problem-grid-card card py-3 border-0 shadow">
 					{mode === 'supabase' && (remoteScores.queuedCount > 0 || remoteScores.error) && (
@@ -178,6 +195,7 @@ export function Scorecard() {
 							<div className="problem-grid">
 								{roundProblems.filter((problem) => problem.wall === wall).map((problem) => {
 									const current = getLatestScore(scores, participant.id, problem.id)
+									const best = selectedRound.id === 'finals' ? finalsProblemResult(finalsHistory, participant.id, problem.id) : null
 									const invalidZone =
 										current?.result === 'zone' &&
 										!isResultAllowed(problem.roundId, current.result)
@@ -196,7 +214,7 @@ export function Scorecard() {
 												{invalidZone
 													? 'Needs correction'
 													: current
-														? `${resultText[current.result]} · ${mode === 'supabase' && remoteScores.queuedProblemIds.has(problem.id) ? 'saved on phone' : current.organizerLocked ? 'organizer settled' : current.status === 'verified' ? 'recorded' : current.status}`
+														? `${best?.result ? resultText[best.result] : resultText[current.result]} · ${mode === 'supabase' && remoteScores.queuedProblemIds.has(problem.id) ? 'saved on phone' : current.organizerLocked ? 'organizer settled' : current.status === 'verified' ? 'recorded' : current.status}`
 														: 'Unrecorded'}
 											</span>
 										</button>

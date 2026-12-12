@@ -1,6 +1,6 @@
 # Supabase integration notes
 
-Competitor login, self-reported score submissions, organizer problem points, and the shared organizer workflow are deployed to the Motive Frontend Supabase project. The GitHub Pages build supplies the public Supabase project URL and publishable key. Official rankings and scoring rules are still pending.
+Competitor login, self-reported score submissions, organizer problem points, the shared organizer workflow, and the Finals scoring migration are deployed to the Motive Frontend Supabase project. The GitHub Pages build supplies the public Supabase project URL and publishable key. Finals standings remain provisional until organizers confirm the event results.
 
 ## Deployed backend
 
@@ -12,10 +12,11 @@ Competitor login, self-reported score submissions, organizer problem points, and
 - `migrations/20261210000000_organizer_workflow.sql` stores shared round state and organizer events. Organizer-only functions handle check-in, round controls, score review, and walk-in registration. It also enforces round state and result rules when accepting new scores; retries of an existing submission ID still work after a round closes.
 - `migrations/20261211000000_self_reported_scores.sql` makes server-received submissions count immediately. The database status `verified` is retained for older cached clients but means **recorded**, with no organizer approval step. The migration counts existing pending submissions. Organizers can correct or reject a disputed result with a reason; the action is audited and locks that problem against further competitor submissions. Existing submission IDs remain retryable.
 - `migrations/20261211000001_one_attempt_per_turn.sql` records exactly one attempt on each new submission, including submissions sent from an older cached app. A No send does not block a later submission after the climber rejoins the line.
-- `migrations/20261212000000_ranking_exclusions.sql` excludes organizer accounts and test numbers #111 and #311 from category lists. The running tally migration adds provisional point positions; official placings still need tie-break and finals rules.
+- `migrations/20261212000000_ranking_exclusions.sql` excludes organizer accounts and test numbers #111 and #311 from category lists. The running tally migration adds provisional point positions.
 - `migrations/20261212000001_allow_scoring_without_checkin.sql` lets logged-in competitors record results before check-in when their round is open. Check-in remains available for attendance tracking. Closed rounds and organizer-settled results still block new submissions.
 - `migrations/20261212000002_organizer_manual_results.sql` lets an authorized organizer add a one-attempt result for a registered competitor, including after a round closes. The function validates the competitor, problem, and result, logs the action, and uses a client UUID to make retries safe. Organizer-settled disputes still require the existing correction flow.
-- `migrations/20261212000003_running_tallies.sql` calculates provisional adult qualification and kids totals from the latest recorded result for each competitor and problem. Each Top earns its configured points; Zone and No send earn zero. Rejected results do not count, missing point values block a placement, equal totals stay tied, and climbers without a recorded result remain unplaced. Organizer and category-scoped functions expose the tally without revealing another category's private data. Finals placing remains manual.
+- `migrations/20261212000003_running_tallies.sql` calculates provisional adult qualification and kids totals from the latest recorded result for each competitor and problem. Each Top earns its configured points; Zone and No send earn zero. Rejected results do not count, missing point values block a placement, equal totals stay tied, and climbers without a recorded result remain unplaced. Organizer and category-scoped functions expose the tally without revealing another category's private data.
+- `migrations/20261212000005_finals_scoring.sql` calculates provisional adult Finals standings from all recorded turns. Each of three problems earns 25 for the best Top, 10 for the best Zone, or 0 otherwise. Ties use qualification points, then fewer tries to Top and Zone. The category function limits climbers to their own category; the organizer function returns all adult categories. Neither function chooses finalists or settles official places.
 - `migrations/20261212000004_organizer_categories.sql` lets organizers move an adult competitor among Novice Male, Novice Female, Masters Male, and Masters Female. It rejects organizer and test accounts, keeps kids unchanged, and logs category changes. The organizer check-in view and walk-in form offer these categories as dropdown choices.
 - `functions/organizer-walk-in/index.ts` creates a four-digit PIN for an authorized organizer, stores only its digest, and returns the PIN once for immediate handoff.
 - `scripts/prepare-competitors.mjs` turns a **TSV exported from the registration sheet** into an importable CSV containing PIN digests, not PINs. Keep both files outside this repository and keep the pepper in a secret manager. Do not use a volatile spreadsheet formula for issued PINs; freeze the values and check uniqueness before distribution.
@@ -28,7 +29,7 @@ Example sheet export header: `competitor_number<TAB>full_name<TAB>category<TAB>a
 
 Before using the app as an official event record:
 
-1. Confirm tie-breaks, finalist cutoffs, finals scoring, participant categories, and kids' submission policy.
+1. Confirm finalist cutoffs, official placing, participant categories, and kids' submission policy.
 2. Add organizer-assisted PIN reset and test lockouts, restored sessions, offline retries, and two-device use.
 3. Test check-in, walk-ins, round controls, score review, and CSV export with real organizer and competitor sessions.
 4. Import the final registrations, run a complete mock competition, compare results with paper records, and retain a paper fallback.
