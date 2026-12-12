@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { initialData, type AppData, type Result, type RoundId, type Score } from './model'
 import { supabase } from './supabase'
 import { tallyFromRow, type RunningTally, type RunningTallyRow } from './tally'
-import { finalsTallyFromRow, type FinalsTally, type FinalsTallyRow } from './finals'
+import { finalsManualMarkFromRow, finalsTallyFromRow, type FinalsManualMarkRow, type FinalsTally, type FinalsTallyRow } from './finals'
+import type { FinalsManualMark } from './model'
 
 type Snapshot = Pick<AppData, 'participants' | 'rounds' | 'scores' | 'audit'>
 
@@ -28,6 +29,7 @@ export function useOrganizerRemote(enabled: boolean) {
 	const [scoreLog, setScoreLog] = useState<Score[]>([])
 	const [tallies, setTallies] = useState<RunningTally[]>([])
 	const [finalsTallies, setFinalsTallies] = useState<FinalsTally[]>([])
+	const [finalsMarks, setFinalsMarks] = useState<FinalsManualMark[]>([])
 	const [loading, setLoading] = useState(enabled)
 	const [busy, setBusy] = useState(false)
 	const [error, setError] = useState('')
@@ -36,20 +38,23 @@ export function useOrganizerRemote(enabled: boolean) {
 		if (!enabled || !supabase) return
 		if (!silent) setLoading(true)
 		try {
-			const [snapshotResult, standingsResult, finalsResult] = await Promise.all([
+			const [snapshotResult, standingsResult, finalsResult, marksResult] = await Promise.all([
 				supabase.rpc('organizer_snapshot'),
 				supabase.rpc('organizer_standings'),
 				supabase.rpc('organizer_finals_standings'),
+				supabase.rpc('organizer_finals_marks'),
 			])
 			if (snapshotResult.error) throw snapshotResult.error
 			if (standingsResult.error) throw standingsResult.error
 			if (finalsResult.error) throw finalsResult.error
+			if (marksResult.error) throw marksResult.error
 			const response = snapshotResult.data
 			const next = organizerDataFromSnapshot(response as Snapshot)
 			setScoreLog(next.scoreLog)
 			setData(next.data)
 			setTallies(((standingsResult.data ?? []) as RunningTallyRow[]).map(tallyFromRow))
 			setFinalsTallies(((finalsResult.data ?? []) as FinalsTallyRow[]).map(finalsTallyFromRow))
+			setFinalsMarks(((marksResult.data ?? []) as FinalsManualMarkRow[]).map(finalsManualMarkFromRow))
 			setError('')
 		} catch {
 			setError('Could not load organizer data from Supabase. Try Refresh.')
@@ -109,6 +114,7 @@ export function useOrganizerRemote(enabled: boolean) {
 		scoreLog,
 		tallies,
 		finalsTallies,
+		finalsMarks,
 		loading,
 		busy,
 		error,
@@ -121,6 +127,10 @@ export function useOrganizerRemote(enabled: boolean) {
 			p_competitor_id: competitorId,
 			p_problem_id: problemId,
 			p_result: result,
+		}),
+		saveFinalsMarks: (competitorId: string, marks: Array<{ problemId: string; result: Result | null; topTries: number | null; zoneTries: number | null }>) => run('organizer_save_finals_marks', {
+			p_competitor_id: competitorId,
+			p_scores: marks.map((mark) => ({ problemId: mark.problemId, result: mark.result, topTries: mark.topTries, zoneTries: mark.zoneTries })),
 		}),
 		reject: (id: string, reason: string) => run('organizer_review_score', { p_score_id: id, p_action: 'reject', p_reason: reason }),
 		correct: (id: string, result: Result, attempts: number | null, reason: string) => run('organizer_review_score', {

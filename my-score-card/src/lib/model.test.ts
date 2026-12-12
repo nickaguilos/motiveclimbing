@@ -34,6 +34,14 @@ describe('event setup', () => {
     expect(csv).toContain('"adult-qualification","A","2","no-send","1","recorded"')
   })
 
+  it('includes organizer Finals scores and tie breaker attempts in the export', () => {
+	const data = structuredClone(initialData)
+	data.finalsMarks = [{ competitorId: 'p-024', problemId: 'finals-1', result: 'top', topTries: 3, zoneTries: 2 }]
+	const csv = resultsCsv(data)
+	expect(csv).toContain('"source","top_tries","zone_tries"')
+	expect(csv).toContain('"finals","Finals","1","top","","recorded","","organizer Finals","3","2"')
+  })
+
   it('does not allow zones in adult qualification', () => {
     expect(resultOptionsForRound('adult-qualification')).toEqual(['top', 'no-send'])
     expect(isResultAllowed('adult-qualification', 'zone')).toBe(false)

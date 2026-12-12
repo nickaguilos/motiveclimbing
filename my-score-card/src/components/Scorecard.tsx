@@ -8,11 +8,12 @@ import {
 	resultOptionsForRound,
 	type Result
 } from '../lib/model'
+import type { FinalsManualMark } from '../lib/model'
 import { useStore } from '../lib/store'
 import { useAuth } from '../lib/auth'
 import { useRemoteScores } from '../lib/remoteScores'
 import { supabase } from '../lib/supabase'
-import { finalsProblemResult, finalsProblemPoints } from '../lib/finals'
+import { finalsManualMarkFromRow, finalsProblemResult, finalsProblemPoints, type FinalsManualMarkRow } from '../lib/finals'
 
 const resultText: Record<Result, string> = { top: 'Top', zone: 'Zone', 'no-send': 'No send' }
 
@@ -21,6 +22,8 @@ export function Scorecard() {
 	const { mode, participant, profile, avatarUrl, photoUrl } = useAuth()
 	const remoteScores = useRemoteScores(mode === 'supabase' ? participant?.id ?? null : null)
 	const [remoteRounds, setRemoteRounds] = useState<Record<string, boolean>>({})
+	const [remoteFinalsMarks, setRemoteFinalsMarks] = useState<FinalsManualMark[]>([])
+	const [finalsMarksError, setFinalsMarksError] = useState(false)
 	useEffect(() => {
 		const client = supabase
 		if (mode !== 'supabase' || !client) return
@@ -33,6 +36,24 @@ export function Scorecard() {
 		document.addEventListener('visibilitychange', onVisible)
 		return () => document.removeEventListener('visibilitychange', onVisible)
 	}, [mode])
+	useEffect(() => {
+		if (mode !== 'supabase' || !participant || !supabase || participant.audience !== 'adult') return
+		let active = true
+		const refresh = async () => {
+			const { data: rows, error } = await supabase!.rpc('my_finals_marks')
+			if (!active) return
+			if (error) setFinalsMarksError(true)
+			else {
+				setRemoteFinalsMarks(((rows ?? []) as FinalsManualMarkRow[]).map(finalsManualMarkFromRow))
+				setFinalsMarksError(false)
+			}
+		}
+		void refresh()
+		const onVisible = () => { if (document.visibilityState === 'visible') void refresh() }
+		const interval = window.setInterval(onVisible, 30_000)
+		document.addEventListener('visibilitychange', onVisible)
+		return () => { active = false; window.clearInterval(interval); document.removeEventListener('visibilitychange', onVisible) }
+	}, [mode, participant?.id])
 	const { round } = useParams<{ round: string }>()
 	const roundId = participant?.audience === 'kids' ? 'kids' : round === 'finals' ? 'finals' : 'adult-qualification'
 	const localRound = data.rounds.find((item) => item.id === roundId && item.audience === participant?.audience)
@@ -41,9 +62,10 @@ export function Scorecard() {
 		: localRound
 	const roundProblems = data.problems.filter((problem) => problem.roundId === selectedRound?.id)
 	const scores = mode === 'demo' ? data.scores : remoteScores.scores
+	const finalsMarks = mode === 'demo' ? data.finalsMarks : remoteFinalsMarks
 	const finalsHistory = mode === 'demo' ? data.scores : remoteScores.history
-	const finalsMarks = selectedRound?.id === 'finals' && participant
-		? roundProblems.map((problem) => finalsProblemResult(finalsHistory, participant.id, problem.id))
+	const finalsProblemMarks = selectedRound?.id === 'finals' && participant
+		? roundProblems.map((problem) => finalsProblemResult(finalsHistory, participant.id, problem.id, finalsMarks))
 		: []
 	const walls = [...new Set(roundProblems.map((problem) => problem.wall))]
 	const [selectedProblemId, setSelectedProblemId] = useState<string | null>(null)
@@ -53,6 +75,7 @@ export function Scorecard() {
 		selectedProblem && participant
 			? getLatestScore(scores, participant.id, selectedProblem.id)
 			: undefined
+	const selectedManualMark = finalsMarks.find((mark) => mark.competitorId === participant?.id && mark.problemId === selectedProblem?.id)
 	const basicCounts =
 		participant && selectedRound
 			? countResults(
@@ -65,9 +88,9 @@ export function Scorecard() {
 	const counts = selectedRound?.id === 'finals' && basicCounts
 		? {
 			...basicCounts,
-			tops: finalsMarks.filter((mark) => mark.result === 'top').length,
-			zones: finalsMarks.filter((mark) => mark.result === 'zone').length,
-			recorded: finalsMarks.filter((mark) => mark.result !== null).length,
+			tops: finalsProblemMarks.filter((mark) => mark.result === 'top').length,
+			zones: finalsProblemMarks.filter((mark) => mark.result === 'zone').length,
+			recorded: finalsProblemMarks.filter((mark) => mark.result !== null).length,
 		}
 		: basicCounts
 	const [result, setResult] = useState<Result | null>(null)
@@ -176,7 +199,7 @@ export function Scorecard() {
 						</div>
 					{selectedRound.id === 'finals' && <div className="stat-card">
 						<span>Finals points</span>
-						<strong>{finalsMarks.reduce((total, mark) => total + finalsProblemPoints(mark.result), 0)}</strong>
+						<strong>{finalsProblemMarks.reduce((total, mark) => total + finalsProblemPoints(mark.result), 0)}</strong>
 					</div>}
 					</div>
 				<div className="problem-grid-card card py-3 border-0 shadow">
@@ -195,7 +218,8 @@ export function Scorecard() {
 							<div className="problem-grid">
 								{roundProblems.filter((problem) => problem.wall === wall).map((problem) => {
 									const current = getLatestScore(scores, participant.id, problem.id)
-									const best = selectedRound.id === 'finals' ? finalsProblemResult(finalsHistory, participant.id, problem.id) : null
+									const best = selectedRound.id === 'finals' ? finalsProblemResult(finalsHistory, participant.id, problem.id, finalsMarks) : null
+									const organizerMark = finalsMarks.some((mark) => mark.competitorId === participant.id && mark.problemId === problem.id)
 									const invalidZone =
 										current?.result === 'zone' &&
 										!isResultAllowed(problem.roundId, current.result)
@@ -211,7 +235,7 @@ export function Scorecard() {
 												{String(problem.number).padStart(2, '0')}
 											</span>
 											<span className={`problem-state ${current?.status ?? 'empty'}`}>
-												{invalidZone
+												{organizerMark && best?.result ? `${resultText[best.result]} · organizer entered` : invalidZone
 													? 'Needs correction'
 													: current
 														? `${best?.result ? resultText[best.result] : resultText[current.result]} · ${mode === 'supabase' && remoteScores.queuedProblemIds.has(problem.id) ? 'saved on phone' : current.organizerLocked ? 'organizer settled' : current.status === 'verified' ? 'recorded' : current.status}`
@@ -269,11 +293,14 @@ export function Scorecard() {
 						</select>
 						{score && !score.organizerLocked && <div className="alert alert-info small">Current result: <strong>{resultText[score.result]}</strong> · {mode === 'supabase' && remoteScores.queuedProblemIds.has(score.problemId) ? 'waiting to sync' : score.status === 'verified' ? 'recorded' : score.status}.</div>}
 						{score?.organizerLocked && <div className="alert alert-info small">An organizer settled this result. Ask the desk if it needs another change.</div>}
+						{selectedManualMark && <div className="alert alert-info small">An organizer entered {resultText[selectedManualMark.result]} for this problem. Ask the desk to change it.</div>}
+						{selectedRound.id === 'finals' && finalsMarksError && <div className="alert alert-warning small">Could not refresh organizer Finals scores. Reopen the page when connected.</div>}
 						<form onSubmit={onSubmit}>
 							<fieldset
 								disabled={
 									!selectedRound.open ||
 									score?.organizerLocked ||
+									Boolean(selectedManualMark) ||
 									!selectedProblem
 								}
 							>

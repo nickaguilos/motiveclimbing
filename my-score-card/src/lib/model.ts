@@ -37,6 +37,14 @@ export interface Score {
 	organizerLocked?: boolean
 }
 
+export interface FinalsManualMark {
+	competitorId: string
+	problemId: string
+	result: Result
+	topTries: number | null
+	zoneTries: number | null
+}
+
 export interface AuditEntry {
 	id: string
 	at: string
@@ -50,6 +58,7 @@ export interface AppData {
 	rounds: Round[]
 	problems: Problem[]
 	scores: Score[]
+	finalsMarks: FinalsManualMark[]
 	audit: AuditEntry[]
 }
 
@@ -167,6 +176,7 @@ export const initialData: AppData = {
 			updatedAt: '2026-12-06T08:10:00.000Z',
 		},
 	],
+	finalsMarks: [],
 	audit: [],
 }
 

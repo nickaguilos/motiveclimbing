@@ -81,4 +81,13 @@ describe('Finals problem result', () => {
 		scores[1] = { ...scores[1], status: 'rejected' }
 		expect(finalsProblemResult(scores, 'climber', 'finals-1').result).toBeNull()
 	})
+
+	it('uses a manually entered result and attempt counts over self-reported turns', () => {
+		const data = structuredClone(initialData)
+		data.scores = []
+		data.finalsMarks = [{ competitorId: 'p-024', problemId: 'finals-1', result: 'top', topTries: 3, zoneTries: 2 }]
+		const history = [score('one', 'no-send', '2026-12-12T01:00:00Z', { participantId: 'p-024' })]
+		expect(finalsProblemResult(history, 'p-024', 'finals-1', data.finalsMarks)).toEqual({ result: 'top', topTries: 3, zoneTries: 2 })
+		expect(calculateFinalsTallies(data, history).find((item) => item.competitorId === 'p-024')).toMatchObject({ points: 25, topTries: 3, zoneTries: 2 })
+	})
 })

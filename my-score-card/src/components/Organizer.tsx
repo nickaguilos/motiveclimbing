@@ -15,15 +15,17 @@ import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 import { useOrganizerRemote } from '../lib/organizerRemote'
 import { calculateRunningTallies } from '../lib/tally'
-import { calculateFinalsTallies } from '../lib/finals'
+import { calculateFinalsTallies, type FinalsScoreEntry } from '../lib/finals'
 import { adultCategories, isAdultCategory, kidsCategory } from '../lib/categories'
 import { EntryQr } from './EntryQr'
+import { FinalsEntry } from './FinalsEntry'
 
 export const organizerSections = [
 	{ id: 'overview', label: 'Overview', icon: 'speedometer2' },
 	{ id: 'check-in', label: 'Check-in', icon: 'person-check' },
 	{ id: 'entry', label: 'Entry QR', icon: 'qr-code' },
 	{ id: 'results', label: 'Results', icon: 'table' },
+	{ id: 'finals', label: 'Finals scoring', icon: 'star' },
 	{ id: 'rounds', label: 'Rounds', icon: 'toggles' },
 ] as const
 type OrganizerSection = (typeof organizerSections)[number]['id']
@@ -42,12 +44,14 @@ export function Organizer() {
 		addParticipant,
 		setRoundOpen,
 		setProblemPoints,
+		setFinalsMarks,
 		reset,
 	} = useStore()
 	const remote = useOrganizerRemote(mode === 'supabase')
 	const data = mode === 'supabase' ? remote.data : demoData
 	const tallies = mode === 'supabase' ? remote.tallies : calculateRunningTallies(demoData)
 	const finalsTallies = mode === 'supabase' ? remote.finalsTallies : calculateFinalsTallies(demoData, demoData.scores)
+	const finalsMarks = mode === 'supabase' ? remote.finalsMarks : demoData.finalsMarks
 	const validSection = organizerSections.some((item) => item.id === section)
 	const tab = section as OrganizerSection
 	const [search, setSearch] = useState('')
@@ -170,6 +174,9 @@ export function Organizer() {
 	const manualCurrent = data.scores.find((item) =>
 		item.participantId === manualParticipantId && item.problemId === manualProblemId,
 	)
+	const manuallyScoredFinal = finalsMarks.some((item) =>
+		item.competitorId === manualParticipantId && item.problemId === manualProblemId,
+	)
 	const recordedCount = data.scores.filter((score) => {
 		const route = problem(score.problemId)
 		return (
@@ -205,8 +212,8 @@ export function Organizer() {
 		event.preventDefault()
 		if (!manualParticipant || !manualProblem || !manualRequestId ||
 			manualParticipant.audience !== data.rounds.find((item) => item.id === manualProblem.roundId)?.audience ||
-			!isResultAllowed(manualProblem.roundId, manualResult) || manualCurrent?.organizerLocked) {
-			setManualError('Select a competitor, problem, and allowed result. Use dispute resolution for a settled result.')
+			!isResultAllowed(manualProblem.roundId, manualResult) || manualCurrent?.organizerLocked || manuallyScoredFinal) {
+			setManualError('Select a competitor, problem, and allowed result. Change a settled Finals score in Finals scoring.')
 			return
 		}
 		setManualSaving(true)
@@ -228,6 +235,19 @@ export function Organizer() {
 		} finally {
 			setManualSaving(false)
 		}
+	}
+	const saveFinalsScores = async (competitorId: string, entries: FinalsScoreEntry[]) => {
+		if (mode === 'supabase') {
+			await remote.saveFinalsMarks(competitorId, entries)
+			return
+		}
+		if (!setFinalsMarks(competitorId, entries.filter((entry) => entry.result !== null).map((entry) => ({
+			competitorId,
+			problemId: entry.problemId,
+			result: entry.result!,
+			topTries: entry.topTries,
+			zoneTries: entry.zoneTries,
+		})))) throw new Error('Could not save Finals scores.')
 	}
 	const saveCorrection = async (event: FormEvent) => {
 		event.preventDefault()
@@ -361,7 +381,7 @@ export function Organizer() {
 				</div>
 				<button
 					className="btn btn-outline-dark align-self-start align-self-md-end"
-					onClick={() => downloadCsv(mode === 'supabase' ? { ...data, scores: remote.scoreLog } : data, mode === 'supabase' ? 'slopers-sleighbells-results.csv' : undefined)}
+					onClick={() => downloadCsv(mode === 'supabase' ? { ...data, scores: remote.scoreLog, finalsMarks: remote.finalsMarks } : data, mode === 'supabase' ? 'slopers-sleighbells-results.csv' : undefined)}
 				>
 					<i className="bi bi-download me-2" />
 					Export CSV
@@ -636,6 +656,7 @@ export function Organizer() {
 							</p>
 						</div>
 						<div className="d-flex flex-wrap align-items-center gap-2">
+							<button type="button" className="btn btn-outline-primary btn-sm" onClick={() => openSection('finals')}>Enter Finals scores</button>
 							<button type="button" className="btn btn-primary btn-sm" onClick={openManualResult} disabled={remote.loading || remote.busy || manualSaving || manualParticipants.length === 0}>
 								<i className="bi bi-plus-lg me-1" aria-hidden="true" /> Add result
 							</button>
@@ -860,6 +881,15 @@ export function Organizer() {
 					</div>
 				</section>
 			)}
+
+			{tab === 'finals' && <FinalsEntry
+				participants={data.participants.filter((item) => item.audience === 'adult' && !['111', '311'].includes(item.number))}
+				scores={mode === 'supabase' ? remote.scoreLog : demoData.scores}
+				manualMarks={finalsMarks}
+				tallies={finalsTallies}
+				busy={remote.busy || remote.loading}
+				onSave={saveFinalsScores}
+			/>}
 
 			{tab === 'rounds' && (
 				<div className="row g-4">

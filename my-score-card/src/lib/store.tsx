@@ -9,6 +9,7 @@ import {
 	initialData,
 	isResultAllowed,
 	type AppData,
+	type FinalsManualMark,
 	type Result,
 	type RoundId,
 } from './model'
@@ -41,6 +42,7 @@ function readData(): AppData {
 			const savedData = data as AppData
 			return {
 				...savedData,
+				finalsMarks: Array.isArray(savedData.finalsMarks) ? savedData.finalsMarks : [],
 				scores: savedData.scores.map((score) =>
 					({ ...score, attempts: 1, status: score.status === 'pending' ? 'verified' : score.status }),
 				),
@@ -97,6 +99,7 @@ interface StoreValue {
 		roundId: RoundId,
 		points: Record<string, number | null>,
 	) => boolean
+	setFinalsMarks: (competitorId: string, marks: FinalsManualMark[]) => boolean
 	reset: () => void
 }
 
@@ -379,6 +382,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 			],
 		}))
 
+	const setFinalsMarks = (competitorId: string, marks: FinalsManualMark[]) => {
+		const participant = data.participants.find((item) => item.id === competitorId)
+		if (!participant || participant.audience !== 'adult' || marks.some((mark) => mark.competitorId !== competitorId)) return false
+		setData((current) => ({
+			...current,
+			finalsMarks: [...current.finalsMarks.filter((mark) => mark.competitorId !== competitorId), ...marks],
+			audit: [{ id: uid(), at: now(), action: 'Finals scores', detail: `#${participant.number} Finals scores updated` }, ...current.audit],
+		}))
+		return true
+	}
+
 	const setProblemPoints = (
 		roundId: RoundId,
 		points: Record<string, number | null>,
@@ -439,6 +453,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 				addParticipant,
 				setRoundOpen,
 				setProblemPoints,
+		setFinalsMarks,
 				reset,
 			}}
 		>

@@ -1,4 +1,4 @@
-import type { AppData, Score } from './model'
+import type { AppData, FinalsManualMark, Score } from './model'
 import { calculateRunningTallies } from './tally'
 
 export const finalsTopPoints = 25
@@ -10,7 +10,9 @@ export interface FinalsProblemResult {
 	zoneTries: number | null
 }
 
-export function finalsProblemResult(scores: Score[], participantId: string, problemId: string): FinalsProblemResult {
+export function finalsProblemResult(scores: Score[], participantId: string, problemId: string, manualMarks: FinalsManualMark[] = []): FinalsProblemResult {
+	const manual = manualMarks.find((mark) => mark.competitorId === participantId && mark.problemId === problemId)
+	if (manual) return { result: manual.result, topTries: manual.topTries, zoneTries: manual.zoneTries }
 	const history = scores
 		.filter((score) => score.participantId === participantId && score.problemId === problemId)
 		.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt) || a.id.localeCompare(b.id))
@@ -61,6 +63,31 @@ export interface FinalsTallyRow {
 	top_tries: number
 	zone_tries: number
 	provisional_place: number | string | null
+}
+
+export interface FinalsManualMarkRow {
+	competitor_id: string
+	problem_id: string
+	result: FinalsManualMark['result']
+	top_tries: number | null
+	zone_tries: number | null
+}
+
+export interface FinalsScoreEntry {
+	problemId: string
+	result: Score['result'] | null
+	topTries: number | null
+	zoneTries: number | null
+}
+
+export function finalsManualMarkFromRow(row: FinalsManualMarkRow): FinalsManualMark {
+	return {
+		competitorId: row.competitor_id,
+		problemId: row.problem_id,
+		result: row.result,
+		topTries: row.top_tries,
+		zoneTries: row.zone_tries,
+	}
 }
 
 export interface FinalsStanding {
@@ -130,7 +157,7 @@ export function calculateFinalsTallies(data: AppData, history: Score[]): FinalsT
 	const tallies = data.participants
 		.filter((participant) => participant.audience === 'adult' && !['111', '311'].includes(participant.number))
 		.map((participant) => {
-			const marks = [1, 2, 3].map((number) => finalsProblemResult(history, participant.id, `finals-${number}`))
+			const marks = [1, 2, 3].map((number) => finalsProblemResult(history, participant.id, `finals-${number}`, data.finalsMarks))
 			return {
 				competitorId: participant.id,
 				recorded: marks.filter((mark) => mark.result !== null).length,

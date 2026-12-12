@@ -8,12 +8,17 @@ const cell = (value: string | number | null) => {
 }
 
 export function resultsCsv(data: AppData): string {
-  const header = ['competitor_number', 'participant', 'category', 'audience', 'checked_in', 'round', 'wall', 'problem', 'result', 'attempts', 'status', 'updated_at']
-  const rows = data.scores.map((score) => {
+  const header = ['competitor_number', 'participant', 'category', 'audience', 'checked_in', 'round', 'wall', 'problem', 'result', 'attempts', 'status', 'updated_at', 'source', 'top_tries', 'zone_tries']
+  const rows: Array<Array<string | number | null>> = data.scores.map((score) => {
     const participant = data.participants.find((item) => item.id === score.participantId)
     const problem = data.problems.find((item) => item.id === score.problemId)
-    return [participant?.number ?? '', participant?.name ?? '', participant?.category ?? '', participant?.audience ?? '', participant?.checkedIn ? 'yes' : 'no', problem?.roundId ?? '', problem?.wall ?? '', problem?.number ?? '', score.result, score.attempts, score.status === 'verified' ? 'recorded' : score.status, score.updatedAt]
+    return [participant?.number ?? '', participant?.name ?? '', participant?.category ?? '', participant?.audience ?? '', participant?.checkedIn ? 'yes' : 'no', problem?.roundId ?? '', problem?.wall ?? '', problem?.number ?? '', score.result, score.attempts, score.status === 'verified' ? 'recorded' : score.status, score.updatedAt, 'turn', null, null]
   })
+  for (const mark of data.finalsMarks) {
+    const participant = data.participants.find((item) => item.id === mark.competitorId)
+    const problem = data.problems.find((item) => item.id === mark.problemId)
+    rows.push([participant?.number ?? '', participant?.name ?? '', participant?.category ?? '', participant?.audience ?? '', participant?.checkedIn ? 'yes' : 'no', 'finals', problem?.wall ?? 'Finals', problem?.number ?? '', mark.result, null, 'recorded', '', 'organizer Finals', mark.topTries, mark.zoneTries])
+  }
   return [header, ...rows].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n'
 }
 

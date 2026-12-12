@@ -40,6 +40,8 @@ The repository includes `.github/workflows/pages.yml`, which tests and builds `m
 
 The scorecard displays recorded result counts and Finals points. The organizer results page and Rankings show provisional adult qualification and kids point totals based on running results. Finals start at zero: each of the three problems earns 25 for a Top, 10 for a Zone, or 0 for No send. The best recorded mark survives later unsuccessful turns. Finals ties use qualification points, then fewer total tries to Top and Zone; exact ties share a place. A climber without a recorded Finals result or complete qualification points has no provisional Finals place. Finalist cutoffs and official placing remain organizer decisions. Older browser-local qualification zone entries are retained for review and excluded from counts.
 
+Organizers can open **Organizer → Finals scoring**, choose an adult climber, and enter a result and attempt counts for each of the three Finals problems. Saving updates that climber's provisional points and place. “Use recorded turns” clears a manual override for a problem and returns to its saved turn history. The original turns remain in the results log, and the CSV export includes both turns and organizer-entered Finals scores.
+
 The interface uses a black-on-white palette with the Motive logo's royal blue (`#002cff`) as its accent. Degular is selected as the base font through a local font reference. It renders as Degular on devices where the font is installed and falls back to Arial elsewhere. A licensed webfont file or approved web kit is needed before it can display consistently on other devices.
 
 ## Demo and production boundary
