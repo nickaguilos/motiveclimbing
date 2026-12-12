@@ -132,7 +132,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 			(score) => score.participantId === input.participantId && score.problemId === input.problemId,
 		)
 		if (
-			!participant?.checkedIn ||
+			!participant ||
 			!problem ||
 			!round?.open ||
 			settled?.organizerLocked ||

@@ -220,9 +220,11 @@ export function Scorecard() {
 							</div>
 						</div>
 
-						{selectedRound.id === 'finals' && !selectedRound.open && (
+						{!selectedRound.open && (
 							<div className="alert alert-info" role="status">
-								Finals are not open yet. Submissions will be available when organizers open the round.
+								{selectedRound.id === 'finals'
+									? 'Finals are not open yet. Submissions will be available when organizers open the round.'
+									: 'This round is closed. Ask an organizer to reopen it before recording a result.'}
 							</div>
 						)}
 						<label className="form-label fw-semibold" htmlFor="record-problem">
@@ -252,7 +254,6 @@ export function Scorecard() {
 						<form onSubmit={onSubmit}>
 							<fieldset
 								disabled={
-									!participant.checkedIn ||
 									!selectedRound.open ||
 									score?.organizerLocked ||
 									!selectedProblem
@@ -289,14 +290,6 @@ export function Scorecard() {
 								</button>
 							</fieldset>
 						</form>
-						{!participant.checkedIn && (
-							<p className="small mt-3 mb-0">
-								Organizer check-in is required before submitting.
-							</p>
-						)}
-						{!selectedRound.open && selectedRound.id !== 'finals' && (
-							<p className="small mt-3 mb-0">This round is closed to submissions.</p>
-						)}
 						{message && (
 							<p className="small fw-semibold mt-3 mb-0" role="status">
 								{message}
