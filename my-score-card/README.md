@@ -33,7 +33,7 @@ The repository includes `.github/workflows/pages.yml`, which tests and builds `m
 - Separate kids round: six problems.
 - Finals: three problems, closed in the sample state.
 - Competitor login, optional nickname setup, and self-reported results that count when received. Each submission records one attempt. After a No send, the climber rejoins the line and can record another result when called again. Offline entries count after they sync.
-- Organizer check-in, walk-in entry, dispute correction or rejection with a required reason and audit trail, and round open/close controls. A disputed result settled by an organizer cannot be overwritten by another competitor submission.
+- Organizer check-in, adult category assignment, walk-in entry with a category dropdown, dispute correction or rejection with a required reason and audit trail, and round open/close controls. A disputed result settled by an organizer cannot be overwritten by another competitor submission.
 - Organizer problem setup saves point values for each problem. Running qualification totals add the configured points for each problem's latest recorded Top; Zone and No send earn zero.
 - Rankings shows provisional point standings within the signed-in competitor's category. The organizer account sees all categories with climber names, rank positions, and total points. Equal point totals share a position; climbers with no recorded result or an unpriced Top are unplaced. The live lists are scoped by Supabase functions and exclude organizer and test accounts.
 - CSV export of recorded entries including status. The file is not official standings.

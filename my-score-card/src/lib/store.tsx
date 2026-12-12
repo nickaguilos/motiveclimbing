@@ -12,6 +12,7 @@ import {
 	type Result,
 	type RoundId,
 } from './model'
+import { isAdultCategory } from './categories'
 
 const STORAGE_KEY = 'my-score-card-demo-v1'
 const problemLayout = new Map(initialData.problems.map(({ id, wall, number }) => [id, { wall, number }]))
@@ -84,6 +85,7 @@ interface StoreValue {
 		reason: string,
 	) => void
 	checkIn: (participantId: string) => void
+	setCategory: (participantId: string, category: string) => void
 	addParticipant: (
 		name: string,
 		number: string,
@@ -301,6 +303,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 			}
 		})
 
+	const setCategory = (participantId: string, category: string) => {
+		if (!isAdultCategory(category)) return
+		setData((current) => {
+			const participant = current.participants.find((item) => item.id === participantId)
+			if (!participant || participant.audience !== 'adult' || participant.category === category) return current
+			return {
+				...current,
+				participants: current.participants.map((item) =>
+					item.id === participantId ? { ...item, category } : item,
+				),
+				audit: [{
+					id: uid(), at: now(), action: 'category',
+					detail: `#${participant.number}: ${participant.category} → ${category}`,
+				}, ...current.audit],
+			}
+		})
+	}
+
 	const addParticipant = (
 		name: string,
 		number: string,
@@ -413,6 +433,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 				reject,
 				correct,
 				checkIn,
+				setCategory,
 				addParticipant,
 				setRoundOpen,
 				setProblemPoints,

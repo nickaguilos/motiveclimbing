@@ -108,6 +108,7 @@ export function useOrganizerRemote(enabled: boolean) {
 		error,
 		refresh,
 		checkIn: (id: string, checkedIn: boolean) => run('organizer_check_in', { p_competitor_id: id, p_checked_in: checkedIn }),
+		setCategory: (id: string, category: string) => run('organizer_set_category', { p_competitor_id: id, p_category: category }),
 		setRoundOpen: (id: RoundId, open: boolean) => run('organizer_set_round', { p_round_id: id, p_open: open }),
 		recordResult: (id: string, competitorId: string, problemId: string, result: Result) => run('organizer_record_result', {
 			p_id: id,

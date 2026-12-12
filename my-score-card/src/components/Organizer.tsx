@@ -15,6 +15,7 @@ import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 import { useOrganizerRemote } from '../lib/organizerRemote'
 import { calculateRunningTallies } from '../lib/tally'
+import { adultCategories, isAdultCategory, kidsCategory } from '../lib/categories'
 import { EntryQr } from './EntryQr'
 
 export const organizerSections = [
@@ -36,6 +37,7 @@ export function Organizer() {
 		reject,
 		correct,
 		checkIn,
+		setCategory,
 		addParticipant,
 		setRoundOpen,
 		setProblemPoints,
@@ -265,6 +267,10 @@ export function Organizer() {
 	const addWalkIn = async (event: FormEvent) => {
 		event.preventDefault()
 		setWalkInAccount(null)
+		if (newAudience === 'adult' ? !isAdultCategory(newCategory) : newCategory !== kidsCategory) {
+			setFormError('Choose a category for this competitor.')
+			return
+		}
 		if (mode === 'supabase') {
 			try {
 				setWalkInAccount(await remote.addWalkIn(newName, newNumber, newCategory, newAudience))
@@ -497,6 +503,19 @@ export function Organizer() {
 												{item.category}
 											</div>
 										</div>
+										<div className="participant-actions">
+										{item.audience === 'adult' && !['111', '311'].includes(item.number) && <select
+											className="form-select form-select-sm participant-category-select"
+											aria-label={`Category for #${item.number} ${item.name}`}
+											value={isAdultCategory(item.category) ? item.category : ''}
+											onChange={(event) => mode === 'supabase'
+												? void remote.setCategory(item.id, event.target.value).catch(() => {})
+												: setCategory(item.id, event.target.value)}
+											disabled={remote.loading || remote.busy}
+										>
+											<option value="" disabled>Assign category</option>
+											{adultCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+										</select>}
 										<button
 											className={`btn btn-sm ${item.checkedIn ? 'btn-outline-secondary' : 'btn-primary'}`}
 											onClick={() => mode === 'supabase' ? void remote.checkIn(item.id, !item.checkedIn).catch(() => {}) : checkIn(item.id)}
@@ -506,6 +525,7 @@ export function Organizer() {
 												? 'Undo check-in'
 												: 'Check in'}
 										</button>
+										</div>
 									</div>
 								))}
 								{participants.length === 0 && (
@@ -554,22 +574,6 @@ export function Organizer() {
 								/>
 								<label
 									className="form-label"
-									htmlFor="walk-category"
-								>
-									Category
-								</label>
-								<input
-									id="walk-category"
-									className="form-control mb-3"
-									value={newCategory}
-									onChange={(event) =>
-										setNewCategory(event.target.value)
-									}
-									placeholder="e.g. Novice · Women"
-									required
-								/>
-								<label
-									className="form-label"
 									htmlFor="walk-audience"
 								>
 									Round group
@@ -578,16 +582,31 @@ export function Organizer() {
 									id="walk-audience"
 									className="form-select mb-3"
 									value={newAudience}
-									onChange={(event) =>
-										setNewAudience(
-											event.target.value as
-												| 'adult'
-												| 'kids',
-										)
-									}
+									onChange={(event) => {
+										setNewAudience(event.target.value as 'adult' | 'kids')
+										setNewCategory('')
+									}}
 								>
 									<option value="adult">Adult</option>
 									<option value="kids">Kids</option>
+								</select>
+								<label
+									className="form-label"
+									htmlFor="walk-category"
+								>
+									Category
+								</label>
+								<select
+									id="walk-category"
+									className="form-select mb-3"
+									value={newCategory}
+									onChange={(event) => setNewCategory(event.target.value)}
+									required
+								>
+									<option value="" disabled>Choose category</option>
+									{(newAudience === 'kids' ? [kidsCategory] : adultCategories).map((category) =>
+										<option key={category} value={category}>{category}</option>,
+									)}
 								</select>
 								{walkInAccount && <p className="alert alert-success small" role="status">Account #{walkInAccount.number} created. Give this PIN to the climber: <strong>{walkInAccount.pin}</strong>. It disappears when you leave this screen.</p>}
 								{formError && (

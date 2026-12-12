@@ -41,4 +41,18 @@ describe('running point totals', () => {
 		expect(calculateRunningTallies(data).find((item) => item.competitorId === 'p-105')).toMatchObject({ roundId: 'kids', points: 100, position: 1 })
 		expect(calculateRunningTallies(data).find((item) => item.competitorId === 'p-024')).toMatchObject({ recorded: 0, points: 0, position: null })
 	})
+
+	it('ranks Novice Male and Novice Female separately with the same point values', () => {
+		const data = structuredClone(initialData)
+		data.participants[0].category = 'Adult - Novice - Male'
+		data.participants[1].category = 'Adult - Novice - Female'
+		data.problems.find((problem) => problem.id === 'adult-A-1')!.points = 100
+		data.scores = [
+			{ id: 'male-top', participantId: 'p-024', problemId: 'adult-A-1', result: 'top', attempts: 1, status: 'verified', updatedAt: '2026-12-12T01:00:00Z' },
+			{ id: 'female-top', participantId: 'p-031', problemId: 'adult-A-1', result: 'top', attempts: 1, status: 'verified', updatedAt: '2026-12-12T01:01:00Z' },
+		]
+		const result = calculateRunningTallies(data)
+		expect(result.find((item) => item.competitorId === 'p-024')).toMatchObject({ points: 100, position: 1 })
+		expect(result.find((item) => item.competitorId === 'p-031')).toMatchObject({ points: 100, position: 1 })
+	})
 })

@@ -656,6 +656,23 @@ fieldset:disabled .result-option {
   white-space: nowrap;
 }
 
+.participant-list .list-row {
+	flex-wrap: wrap;
+}
+
+.participant-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem;
+	margin-left: auto;
+}
+
+.participant-category-select {
+	width: auto;
+	max-width: 15rem;
+}
+
 .verification-row {
   display: grid;
   gap: .7rem;
