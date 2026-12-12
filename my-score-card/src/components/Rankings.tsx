@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../lib/auth'
-import { categoryStandingFromRow, demoCategoryStandings, type CategoryStanding, type CategoryStandingRow } from '../lib/rankings'
+import {
+	categoryStandingFromRow,
+	demoCategoryStandings,
+	groupOrganizerStandings,
+	organizerStandingFromRow,
+	type CategoryStanding,
+	type CategoryStandingRow,
+	type OrganizerStanding,
+	type OrganizerStandingRow,
+} from '../lib/rankings'
 import { useStore } from '../lib/store'
 import { supabase } from '../lib/supabase'
 import './Rankings.scss'
@@ -8,7 +17,9 @@ import './Rankings.scss'
 export function Rankings() {
 	const { mode, participant, profile } = useAuth()
 	const { data: demoData } = useStore()
+	const isOrganizer = participant?.number === '111'
 	const [mates, setMates] = useState<CategoryStanding[]>([])
+	const [organizerMates, setOrganizerMates] = useState<OrganizerStanding[]>([])
 	const [loading, setLoading] = useState(mode === 'supabase')
 	const [error, setError] = useState('')
 	const [reload, setReload] = useState(0)
@@ -21,11 +32,12 @@ export function Rankings() {
 				setLoading(true)
 				setError('')
 			}
-			const { data, error } = await supabase!.rpc('category_standings')
+			const { data, error } = await supabase!.rpc(isOrganizer ? 'organizer_standings' : 'category_standings')
 			if (!active) return
 			if (error) setError('Could not load live standings. Please try again.')
 			else {
-				setMates(((data ?? []) as CategoryStandingRow[]).map(categoryStandingFromRow))
+				if (isOrganizer) setOrganizerMates(((data ?? []) as OrganizerStandingRow[]).map(organizerStandingFromRow))
+				else setMates(((data ?? []) as CategoryStandingRow[]).map(categoryStandingFromRow))
 				setError('')
 			}
 			if (showLoading) setLoading(false)
@@ -39,7 +51,7 @@ export function Rankings() {
 			window.clearInterval(interval)
 			document.removeEventListener('visibilitychange', onVisible)
 		}
-	}, [mode, participant?.id, reload])
+	}, [mode, participant?.id, isOrganizer, reload])
 
 	if (!participant) return null
 	const demoMates =
@@ -47,19 +59,22 @@ export function Rankings() {
 			? demoCategoryStandings(demoData, participant, profile?.nickname)
 			: []
 	const visibleMates = mode === 'demo' ? demoMates : mates
+	const groups = isOrganizer
+		? groupOrganizerStandings(organizerMates)
+		: [{ category: participant.category, audience: participant.audience, standings: visibleMates }]
 
 	return (
 		<main className="container py-4 py-lg-5 flex-grow-1 rankings-page">
 			<section
 				className="content-card"
-				aria-label={`${participant.category} rankings`}
+				aria-label={isOrganizer ? 'Organizer rankings' : `${participant.category} rankings`}
 			>
 				<div className="rankings-empty text-center">
 					<i className="bi bi-trophy" aria-hidden="true" />
 					<h2 className="h4 mt-3">Live standings</h2>
 				</div>
 				<div className="d-flex align-items-center justify-content-between gap-3 mb-3">
-					<h2 className="h5 mb-0">{participant.category}</h2>
+					<h2 className="h5 mb-0">{isOrganizer ? 'Climber rankings' : participant.category}</h2>
 					{mode === 'supabase' && (
 						<button
 							type="button"
@@ -75,22 +90,25 @@ export function Rankings() {
 						</button>
 					)}
 				</div>
-				<p className="text-muted small mb-3">Provisional qualification points from the latest recorded result on each problem. Tops earn the problem's points; Zone and No send earn zero. Equal totals share a position. Finals placing remains manual.</p>
+				<p className="text-muted small mb-3">Provisional rankings within each category. Each problem's latest Top earns its points; Zone and No send earn zero. Equal totals share a place. Finals placing remains manual.</p>
 				{loading ? (
 					<p role="status" className="text-muted mb-0">
-						Loading your category…
+						{isOrganizer ? 'Loading climber rankings…' : 'Loading your category…'}
 					</p>
 				) : error ? (
 					<p role="alert" className="text-danger mb-0">
 						{error}
 					</p>
-				) : visibleMates.length === 0 ? (
+			) : groups.every((group) => group.standings.length === 0) ? (
 					<p className="text-muted mb-0">
 						No climbers are listed yet.
 					</p>
 				) : (
-					<ol className="list-unstyled mb-0">
-						{visibleMates.map((mate) => (
+				<div>
+					{groups.map((group) => <div className="ranking-group" key={`${group.audience}:${group.category}`}>
+						{isOrganizer && <h3 className="h6 mb-2">{group.category}</h3>}
+						<ol className="list-unstyled mb-0">
+						{group.standings.map((mate) => (
 							<li
 								className="ranking-row"
 								key={mate.competitor_number}
@@ -106,12 +124,14 @@ export function Rankings() {
 									</span>
 								)}
 								<span className="ranking-score">
-									<strong>{mate.missingPoints > 0 ? 'Points pending' : mate.recorded === 0 ? 'Not started' : `${mate.points} pts`}</strong>
-									<small>{mate.tops} top{mate.tops === 1 ? '' : 's'}</small>
+									<strong>{mate.missingPoints > 0 ? 'Points pending' : `${mate.points ?? 0} pts`}</strong>
+									<small>{mate.recorded === 0 ? 'Not started' : `${mate.tops} top${mate.tops === 1 ? '' : 's'}`}</small>
 								</span>
 							</li>
 						))}
-					</ol>
+						</ol>
+					</div>)}
+				</div>
 				)}
 			</section>
 		</main>

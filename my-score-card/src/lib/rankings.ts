@@ -23,6 +23,17 @@ export interface CategoryStandingRow extends CategoryMate {
 	provisional_place: number | string | null
 }
 
+export interface OrganizerStanding extends CategoryStanding {
+	category: string
+	audience: 'adult' | 'kids'
+}
+
+export interface OrganizerStandingRow extends Omit<CategoryStandingRow, 'display_name' | 'is_self'> {
+	full_name: string
+	category: string
+	audience: 'adult' | 'kids'
+}
+
 export function categoryStandingFromRow(row: CategoryStandingRow): CategoryStanding {
 	return {
 		competitor_number: row.competitor_number,
@@ -34,6 +45,31 @@ export function categoryStandingFromRow(row: CategoryStandingRow): CategoryStand
 		missingPoints: row.missing_points,
 		position: row.provisional_place === null ? null : Number(row.provisional_place),
 	}
+}
+
+export function organizerStandingFromRow(row: OrganizerStandingRow): OrganizerStanding {
+	return {
+		...categoryStandingFromRow({ ...row, display_name: row.full_name, is_self: false }),
+		category: row.category,
+		audience: row.audience,
+	}
+}
+
+export function groupOrganizerStandings(standings: OrganizerStanding[]) {
+	const groups = new Map<string, { category: string; audience: OrganizerStanding['audience']; standings: OrganizerStanding[] }>()
+	for (const standing of standings) {
+		const key = `${standing.audience}:${standing.category}`
+		const group = groups.get(key) ?? { category: standing.category, audience: standing.audience, standings: [] }
+		group.standings.push(standing)
+		groups.set(key, group)
+	}
+	return [...groups.values()]
+		.sort((a, b) => a.audience.localeCompare(b.audience) || a.category.localeCompare(b.category))
+		.map((group) => ({
+			...group,
+			standings: group.standings.sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity) ||
+				Number(a.competitor_number) - Number(b.competitor_number)),
+		}))
 }
 
 function initials(name: string) {

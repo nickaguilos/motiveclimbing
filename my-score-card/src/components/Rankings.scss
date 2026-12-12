@@ -19,6 +19,10 @@
 	margin-inline: auto;
 }
 
+.ranking-group + .ranking-group {
+	margin-top: 2rem;
+}
+
 .ranking-row {
 	display: flex;
 	align-items: center;
