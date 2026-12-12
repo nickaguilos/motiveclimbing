@@ -75,6 +75,7 @@ type ScoreInput = {
 interface StoreValue {
 	data: AppData
 	submit: (input: ScoreInput) => boolean
+	recordResult: (id: string, input: ScoreInput) => boolean
 	reject: (scoreId: string, reason: string) => void
 	correct: (
 		scoreId: string,
@@ -170,6 +171,39 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 							...current.audit,
 						]
 					: current.audit,
+			}
+		})
+		return true
+	}
+
+	const recordResult = (id: string, input: ScoreInput) => {
+		const participant = data.participants.find((item) => item.id === input.participantId)
+		const problem = data.problems.find((item) => item.id === input.problemId)
+		const round = data.rounds.find((item) => item.id === problem?.roundId)
+		const previous = data.scores.find((item) =>
+			item.participantId === input.participantId && item.problemId === input.problemId,
+		)
+		if (!id || !participant || !problem || !round || participant.audience !== round.audience ||
+			!isResultAllowed(round.id, input.result) || previous?.organizerLocked) return false
+		setData((current) => {
+			if (current.scores.some((item) => item.id === id)) return current
+			const old = current.scores.find((item) =>
+				item.participantId === input.participantId && item.problemId === input.problemId,
+			)
+			if (old?.organizerLocked) return current
+			const at = now()
+			return {
+				...current,
+				scores: [{ id, ...input, attempts: 1, status: 'verified' as const, updatedAt: at },
+					...current.scores.filter((item) =>
+						item.participantId !== input.participantId || item.problemId !== input.problemId,
+					)],
+				audit: [{
+					id: uid(),
+					at,
+					action: 'manual result',
+					detail: `#${participant.number} ${problem.id}: ${input.result}${old ? ` (previous ${old.result})` : ''}`,
+				}, ...current.audit],
 			}
 		})
 		return true
@@ -375,6 +409,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 			value={{
 				data,
 				submit,
+				recordResult,
 				reject,
 				correct,
 				checkIn,

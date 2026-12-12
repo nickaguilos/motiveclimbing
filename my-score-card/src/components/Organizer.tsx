@@ -31,6 +31,7 @@ export function Organizer() {
 	const { mode } = useAuth()
 	const {
 		data: demoData,
+		recordResult,
 		reject,
 		correct,
 		checkIn,
@@ -49,6 +50,14 @@ export function Organizer() {
 	const [correctResult, setCorrectResult] = useState<Result>('top')
 	const [reason, setReason] = useState('')
 	const [formError, setFormError] = useState('')
+	const [manualOpen, setManualOpen] = useState(false)
+	const [manualParticipantId, setManualParticipantId] = useState('')
+	const [manualProblemId, setManualProblemId] = useState('')
+	const [manualResult, setManualResult] = useState<Result>('top')
+	const [manualRequestId, setManualRequestId] = useState('')
+	const [manualError, setManualError] = useState('')
+	const [manualMessage, setManualMessage] = useState('')
+	const [manualSaving, setManualSaving] = useState(false)
 	const [newName, setNewName] = useState('')
 	const [newNumber, setNewNumber] = useState('')
 	const [newCategory, setNewCategory] = useState('')
@@ -148,6 +157,12 @@ export function Organizer() {
 	const person = (id: string) =>
 		data.participants.find((item) => item.id === id)
 	const problem = (id: string) => data.problems.find((item) => item.id === id)
+	const manualParticipants = data.participants.filter((item) => !['111', '311'].includes(item.number))
+	const manualParticipant = manualParticipants.find((item) => item.id === manualParticipantId)
+	const manualProblem = data.problems.find((item) => item.id === manualProblemId)
+	const manualCurrent = data.scores.find((item) =>
+		item.participantId === manualParticipantId && item.problemId === manualProblemId,
+	)
 	const recordedCount = data.scores.filter((score) => {
 		const route = problem(score.problemId)
 		return (
@@ -169,6 +184,43 @@ export function Organizer() {
 		)
 		setReason('')
 		setFormError('')
+	}
+	const openManualResult = () => {
+		setManualParticipantId('')
+		setManualProblemId('')
+		setManualResult('top')
+		setManualRequestId(crypto.randomUUID())
+		setManualError('')
+		setManualMessage('')
+		setManualOpen(true)
+	}
+	const saveManualResult = async (event: FormEvent) => {
+		event.preventDefault()
+		if (!manualParticipant || !manualProblem || !manualRequestId ||
+			manualParticipant.audience !== data.rounds.find((item) => item.id === manualProblem.roundId)?.audience ||
+			!isResultAllowed(manualProblem.roundId, manualResult) || manualCurrent?.organizerLocked) {
+			setManualError('Select a competitor, problem, and allowed result. Use dispute resolution for a settled result.')
+			return
+		}
+		setManualSaving(true)
+		setManualError('')
+		try {
+			if (mode === 'supabase') {
+				await remote.recordResult(manualRequestId, manualParticipant.id, manualProblem.id, manualResult)
+			} else if (!recordResult(manualRequestId, {
+				participantId: manualParticipant.id,
+				problemId: manualProblem.id,
+				result: manualResult,
+			})) {
+				throw new Error('Could not record this result.')
+			}
+			setManualMessage(`Recorded ${manualResult === 'no-send' ? 'No send' : manualResult === 'zone' ? 'Zone' : 'Top'} for #${manualParticipant.number} on ${problemLabel(manualProblem)}.`)
+			setManualOpen(false)
+		} catch (cause) {
+			setManualError(cause instanceof Error ? cause.message : 'Could not record this result. Please try again.')
+		} finally {
+			setManualSaving(false)
+		}
 	}
 	const saveCorrection = async (event: FormEvent) => {
 		event.preventDefault()
@@ -554,7 +606,7 @@ export function Organizer() {
 
 			{tab === 'results' && (
 				<section className="content-card">
-					<div className="section-heading">
+					<div className="section-heading flex-wrap">
 						<div>
 							<h2>Recorded results</h2>
 							<p className="small text-muted mb-0">
@@ -562,17 +614,78 @@ export function Organizer() {
 								cutoffs.
 							</p>
 						</div>
-						<select
-							className="form-select form-select-sm filter-select"
-							value={filter}
-							onChange={(event) => setFilter(event.target.value)}
-							aria-label="Filter results by group"
-						>
-							<option value="all">All groups</option>
-							<option value="adult">Adults</option>
-							<option value="kids">Kids</option>
-						</select>
+						<div className="d-flex flex-wrap align-items-center gap-2">
+							<button type="button" className="btn btn-primary btn-sm" onClick={openManualResult} disabled={remote.loading || remote.busy || manualSaving || manualParticipants.length === 0}>
+								<i className="bi bi-plus-lg me-1" aria-hidden="true" /> Add result
+							</button>
+							<select
+								className="form-select form-select-sm filter-select"
+								value={filter}
+								onChange={(event) => setFilter(event.target.value)}
+								aria-label="Filter results by group"
+							>
+								<option value="all">All groups</option>
+								<option value="adult">Adults</option>
+								<option value="kids">Kids</option>
+							</select>
+						</div>
 					</div>
+					{manualMessage && <p className="alert alert-success" role="status">{manualMessage}</p>}
+					{manualOpen && <div className="border rounded-3 p-3 mb-4">
+						<h3 className="h5 mb-1">Add a result manually</h3>
+						<p className="small text-muted mb-3">Records one turn. Organizers can backfill a result after a round closes; use Resolve dispute to change a settled result.</p>
+						<form onSubmit={saveManualResult}>
+							<div className="row g-3">
+								<div className="col-md-4">
+									<label className="form-label" htmlFor="manual-competitor">Competitor</label>
+									<select id="manual-competitor" className="form-select" value={manualParticipantId} onChange={(event) => {
+										setManualParticipantId(event.target.value)
+										setManualProblemId('')
+										setManualResult('top')
+										setManualError('')
+									}} required disabled={manualSaving}>
+										<option value="">Select competitor</option>
+										{[...manualParticipants].sort((a, b) => a.number.localeCompare(b.number)).map((item) =>
+											<option key={item.id} value={item.id}>#{item.number} · {item.name}</option>,
+										)}
+									</select>
+								</div>
+								<div className="col-md-4">
+									<label className="form-label" htmlFor="manual-problem">Problem</label>
+									<select id="manual-problem" className="form-select" value={manualProblemId} onChange={(event) => {
+										setManualProblemId(event.target.value)
+										setManualResult('top')
+										setManualError('')
+									}} required disabled={!manualParticipant || manualSaving}>
+										<option value="">Select problem</option>
+										{data.rounds.filter((round) => round.audience === manualParticipant?.audience).map((round) =>
+											<optgroup key={round.id} label={`${round.name}${round.open ? '' : ' (closed)'}`}>
+												{data.problems.filter((item) => item.roundId === round.id)
+													.sort((a, b) => a.wall.localeCompare(b.wall) || a.number - b.number)
+													.map((item) => <option key={item.id} value={item.id}>{problemLabel(item)}</option>)}
+											</optgroup>,
+										)}
+									</select>
+								</div>
+								<div className="col-md-4">
+									<label className="form-label" htmlFor="manual-result">Result</label>
+									<select id="manual-result" className="form-select" value={manualResult} onChange={(event) => setManualResult(event.target.value as Result)} disabled={!manualProblem || manualSaving}>
+										{(manualProblem ? resultOptionsForRound(manualProblem.roundId) : ['top'] as Result[]).map((item) =>
+											<option key={item} value={item}>{item === 'no-send' ? 'No send' : item === 'zone' ? 'Zone' : 'Top'}</option>,
+										)}
+									</select>
+								</div>
+							</div>
+							{manualCurrent && <p className="small mt-3 mb-0" role="status">Current result: <strong>{manualCurrent.result === 'no-send' ? 'No send' : manualCurrent.result}</strong>. This entry will become the latest result.</p>}
+							{manualCurrent?.organizerLocked && <p className="alert alert-warning mt-3 mb-0">An organizer settled this result. Use Resolve dispute in the log.</p>}
+							{manualProblem && !data.rounds.find((round) => round.id === manualProblem.roundId)?.open && <p className="small text-muted mt-3 mb-0">This round is closed. This organizer entry will still be recorded and noted in the activity history.</p>}
+							{manualError && <p className="alert alert-danger mt-3 mb-0" role="alert">{manualError}</p>}
+							<div className="d-flex justify-content-end gap-2 mt-3">
+								<button type="button" className="btn btn-outline-secondary" onClick={() => setManualOpen(false)} disabled={manualSaving}>Cancel</button>
+								<button type="submit" className="btn btn-primary" disabled={!manualParticipant || !manualProblem || manualCurrent?.organizerLocked || manualSaving || remote.busy}>Record result</button>
+							</div>
+						</form>
+					</div>}
 					<div className="table-responsive">
 						<table className="table align-middle results-table">
 							<thead>
