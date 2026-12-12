@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../lib/auth'
-import { demoCategoryMates, type CategoryMate } from '../lib/rankings'
+import { categoryStandingFromRow, demoCategoryStandings, type CategoryStanding, type CategoryStandingRow } from '../lib/rankings'
 import { useStore } from '../lib/store'
 import { supabase } from '../lib/supabase'
 import './Rankings.scss'
@@ -8,7 +8,7 @@ import './Rankings.scss'
 export function Rankings() {
 	const { mode, participant, profile } = useAuth()
 	const { data: demoData } = useStore()
-	const [mates, setMates] = useState<CategoryMate[]>([])
+	const [mates, setMates] = useState<CategoryStanding[]>([])
 	const [loading, setLoading] = useState(mode === 'supabase')
 	const [error, setError] = useState('')
 	const [reload, setReload] = useState(0)
@@ -16,25 +16,35 @@ export function Rankings() {
 	useEffect(() => {
 		if (mode !== 'supabase' || !participant || !supabase) return
 		let active = true
-		setLoading(true)
-		setError('')
-		void supabase.rpc('category_mates').then(({ data, error }) => {
+		const refresh = async (showLoading: boolean) => {
+			if (showLoading) {
+				setLoading(true)
+				setError('')
+			}
+			const { data, error } = await supabase!.rpc('category_standings')
 			if (!active) return
-			setMates(error ? [] : ((data ?? []) as CategoryMate[]))
-			setError(
-				error ? 'Could not load your category. Please try again.' : '',
-			)
-			setLoading(false)
-		})
+			if (error) setError('Could not load live standings. Please try again.')
+			else {
+				setMates(((data ?? []) as CategoryStandingRow[]).map(categoryStandingFromRow))
+				setError('')
+			}
+			if (showLoading) setLoading(false)
+		}
+		void refresh(true)
+		const onVisible = () => { if (document.visibilityState === 'visible') void refresh(false) }
+		const interval = window.setInterval(onVisible, 30_000)
+		document.addEventListener('visibilitychange', onVisible)
 		return () => {
 			active = false
+			window.clearInterval(interval)
+			document.removeEventListener('visibilitychange', onVisible)
 		}
 	}, [mode, participant?.id, reload])
 
 	if (!participant) return null
 	const demoMates =
 		mode === 'demo'
-			? demoCategoryMates(demoData, participant, profile?.nickname)
+			? demoCategoryStandings(demoData, participant, profile?.nickname)
 			: []
 	const visibleMates = mode === 'demo' ? demoMates : mates
 
@@ -46,10 +56,10 @@ export function Rankings() {
 			>
 				<div className="rankings-empty text-center">
 					<i className="bi bi-trophy" aria-hidden="true" />
-					<h2 className="h4 mt-3">Rankings</h2>
+					<h2 className="h4 mt-3">Live standings</h2>
 				</div>
 				<div className="d-flex align-items-center justify-content-between gap-3 mb-3">
-					<h2 className="h5 mb-0">Category mates</h2>
+					<h2 className="h5 mb-0">{participant.category}</h2>
 					{mode === 'supabase' && (
 						<button
 							type="button"
@@ -65,7 +75,7 @@ export function Rankings() {
 						</button>
 					)}
 				</div>
-				<p className="text-muted small mb-3">Listed by competitor number. Official placings are not calculated yet.</p>
+				<p className="text-muted small mb-3">Provisional qualification points from the latest recorded result on each problem. Tops earn the problem's points; Zone and No send earn zero. Equal totals share a position. Finals placing remains manual.</p>
 				{loading ? (
 					<p role="status" className="text-muted mb-0">
 						Loading your category…
@@ -80,21 +90,25 @@ export function Rankings() {
 					</p>
 				) : (
 					<ol className="list-unstyled mb-0">
-						{visibleMates.map((mate, index) => (
+						{visibleMates.map((mate) => (
 							<li
 								className="ranking-row"
 								key={mate.competitor_number}
 							>
-								<span className="ranking-position" aria-label={`List position ${index + 1}`}>{index + 1}</span>
+								<span className="ranking-position" aria-label={mate.position === null ? 'No provisional position yet' : `Provisional position ${mate.position}`}>{mate.position ?? '—'}</span>
 								<span className="ranking-number">
 									#{mate.competitor_number}
 								</span>
-								<strong>{mate.display_name}</strong>
+								<strong className="ranking-name">{mate.display_name}</strong>
 								{mate.is_self && (
-									<span className="badge text-bg-primary ms-auto">
+									<span className="badge text-bg-primary">
 										You
 									</span>
 								)}
+								<span className="ranking-score">
+									<strong>{mate.missingPoints > 0 ? 'Points pending' : mate.recorded === 0 ? 'Not started' : `${mate.points} pts`}</strong>
+									<small>{mate.tops} top{mate.tops === 1 ? '' : 's'}</small>
+								</span>
 							</li>
 						))}
 					</ol>

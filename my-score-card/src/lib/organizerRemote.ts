@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { initialData, type AppData, type Result, type RoundId, type Score } from './model'
 import { supabase } from './supabase'
+import { tallyFromRow, type RunningTally, type RunningTallyRow } from './tally'
 
 type Snapshot = Pick<AppData, 'participants' | 'rounds' | 'scores' | 'audit'>
 
@@ -24,32 +25,43 @@ export function useOrganizerRemote(enabled: boolean) {
 		audit: [],
 	})
 	const [scoreLog, setScoreLog] = useState<Score[]>([])
+	const [tallies, setTallies] = useState<RunningTally[]>([])
 	const [loading, setLoading] = useState(enabled)
 	const [busy, setBusy] = useState(false)
 	const [error, setError] = useState('')
 
-	const refresh = useCallback(async () => {
+	const refresh = useCallback(async (silent = false) => {
 		if (!enabled || !supabase) return
-		setLoading(true)
+		if (!silent) setLoading(true)
 		try {
-			const { data: response, error: loadError } = await supabase.rpc('organizer_snapshot')
-			if (loadError) throw loadError
+			const [snapshotResult, standingsResult] = await Promise.all([
+				supabase.rpc('organizer_snapshot'),
+				supabase.rpc('organizer_standings'),
+			])
+			if (snapshotResult.error) throw snapshotResult.error
+			if (standingsResult.error) throw standingsResult.error
+			const response = snapshotResult.data
 			const next = organizerDataFromSnapshot(response as Snapshot)
 			setScoreLog(next.scoreLog)
 			setData(next.data)
+			setTallies(((standingsResult.data ?? []) as RunningTallyRow[]).map(tallyFromRow))
 			setError('')
 		} catch {
 			setError('Could not load organizer data from Supabase. Try Refresh.')
 		} finally {
-			setLoading(false)
+			if (!silent) setLoading(false)
 		}
 	}, [enabled])
 
 	useEffect(() => {
 		void refresh()
-		const onVisible = () => { if (document.visibilityState === 'visible') void refresh() }
+		const onVisible = () => { if (document.visibilityState === 'visible') void refresh(true) }
+		const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(true) }, 30_000)
 		document.addEventListener('visibilitychange', onVisible)
-		return () => document.removeEventListener('visibilitychange', onVisible)
+		return () => {
+			document.removeEventListener('visibilitychange', onVisible)
+			window.clearInterval(interval)
+		}
 	}, [refresh])
 
 	const run = useCallback(async (name: string, args: Record<string, unknown>) => {
@@ -90,6 +102,7 @@ export function useOrganizerRemote(enabled: boolean) {
 	return {
 		data,
 		scoreLog,
+		tallies,
 		loading,
 		busy,
 		error,

@@ -14,6 +14,7 @@ import { useStore } from '../lib/store'
 import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 import { useOrganizerRemote } from '../lib/organizerRemote'
+import { calculateRunningTallies } from '../lib/tally'
 import { EntryQr } from './EntryQr'
 
 export const organizerSections = [
@@ -42,6 +43,7 @@ export function Organizer() {
 	} = useStore()
 	const remote = useOrganizerRemote(mode === 'supabase')
 	const data = mode === 'supabase' ? remote.data : demoData
+	const tallies = mode === 'supabase' ? remote.tallies : calculateRunningTallies(demoData)
 	const validSection = organizerSections.some((item) => item.id === section)
 	const tab = section as OrganizerSection
 	const [search, setSearch] = useState('')
@@ -152,7 +154,8 @@ export function Organizer() {
 			.includes(search.toLowerCase()),
 	)
 	const resultParticipants = data.participants.filter(
-		(item) => filter === 'all' || item.audience === filter,
+		(item) => !['111', '311'].includes(item.number) &&
+			(filter === 'all' || item.audience === filter),
 	)
 	const person = (id: string) =>
 		data.participants.find((item) => item.id === id)
@@ -610,8 +613,8 @@ export function Organizer() {
 						<div>
 							<h2>Recorded results</h2>
 							<p className="small text-muted mb-0">
-								Descriptive counts only. No ranks or finalist
-								cutoffs.
+								Provisional qualification points and tied positions. Finals
+								placing remains manual.
 							</p>
 						</div>
 						<div className="d-flex flex-wrap align-items-center gap-2">
@@ -694,6 +697,8 @@ export function Organizer() {
 									<th>Round</th>
 									<th>Recorded tops</th>
 									<th>Recorded entries</th>
+									<th>Points</th>
+									<th>Provisional place</th>
 									<th>Entries</th>
 								</tr>
 							</thead>
@@ -719,6 +724,9 @@ export function Organizer() {
 												problemIds,
 												round.id,
 											)
+											const tally = tallies.find((item) =>
+												item.competitorId === participant.id && item.roundId === round.id,
+											)
 											return (
 												<tr
 													key={`${participant.id}-${round.id}`}
@@ -736,8 +744,10 @@ export function Organizer() {
 														</small>
 													</td>
 													<td>{round.name}</td>
-													<td>{count.tops}</td>
-													<td>{count.recorded}</td>
+													<td>{tally?.tops ?? count.tops}</td>
+													<td>{tally?.recorded ?? count.recorded}</td>
+													<td>{round.id === 'finals' ? 'Manual' : tally?.missingPoints ? 'Points pending' : tally?.recorded ? tally.points?.toLocaleString() : '—'}</td>
+													<td>{tally?.position ? `#${tally.position}` : '—'}</td>
 													<td>
 														<button
 															className="btn btn-link btn-sm p-0"
